@@ -20,8 +20,8 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 | 3 | Agent design and contracts | complete | Orchestrator, parser, normalization, sync, and chatbot contracts |
 | 4 | Data model and API surface | complete | Task schema, calendar sync schema, API endpoints, event contracts |
 | 5 | RAG design for scheduler chatbot | complete | Retrieval pipeline, indexing cadence, prompt/context strategy |
-| 6 | Delivery roadmap and milestones | pending | Iterative implementation plan with test gates |
-| 7 | Risks and mitigations | pending | Failure modes, security, observability, rollback plans |
+| 6 | Few-shot specialization | complete | parser_agent.py baseline vs fewshot modes; measurable delta via eval harness |
+| 7 | Test harness and evaluation script | complete | eval/run_eval.py — per-case scores, confidence, baseline vs fewshot delta table |
 
 ## Architecture Decisions (Living)
 1. Use strict frontend/backend separation:

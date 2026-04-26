@@ -195,5 +195,61 @@ Design and implement the RAG pipeline for the scheduler chatbot using dynamic ti
 - Phases 6–7 pending.
 
 ### Next Immediate Steps
-- Phase 6: Milestone roadmap with iterative implementation plan and test gates.
-- Phase 7: Risk register + mitigations.
+- Phase 6: Few-shot specialization (parser_agent.py baseline vs fewshot modes).
+- Phase 7: Test harness (eval/run_eval.py with per-case scoring and delta table).
+
+## Session: 2026-04-25 (Phases 6 & 7 — Few-Shot Specialization + Eval Harness)
+
+### Objective
+Redefine phases 6 and 7 to deliver: (1) demonstrable few-shot specialization for the parser agent, (2) an evaluation script that quantifies the baseline vs fewshot delta.
+
+### Decisions Made
+- Phase 6: two-mode parser agent (baseline = zero-shot, fewshot = 5 scheduling-domain examples). Few-shot examples specialise on EOD/COB/ASAP jargon, implicit durations from event type, and priority inference from urgency language.
+- Phase 7: standalone eval harness (`eval/run_eval.py`) with 12 predefined test cases across three difficulty tiers (simple/medium/hard). Scores 5 metrics per case; prints delta table showing fewshot gain over baseline.
+
+### Actions Completed
+1. Created `.env.example` — documents GEMINI_API_KEY, Google Calendar OAuth vars, DEFAULT_TIMEZONE.
+2. Created `backend/config.py` — loads `.env` via `python-dotenv`, exposes typed constants.
+3. Added `python-dotenv>=1.0` to `requirements.txt`.
+4. Updated `backend/rag/chat_agent.py` to read API key from `backend.config` instead of raw `os.environ`.
+5. Created `backend/agents/__init__.py`.
+6. Created `backend/agents/parser_agent.py` — `parse_task(raw_text, mode)` with baseline and fewshot prompt modes; Gemini temperature=0 for deterministic output.
+7. Created `backend/agents/orchestrator.py` — sequences parser → temporal resolution → TaskObject normalization → confidence scoring.
+8. Wired orchestrator into `POST /tasks` (replaced TODO stub in `backend/api/routes/tasks.py`).
+9. Created `eval/__init__.py`.
+10. Created `eval/test_cases.py` — 12 cases (4 simple, 4 medium, 4 hard) with expected title keywords, time presence, priority, duration, recurrence flags.
+11. Created `eval/run_eval.py` — CLI harness: runs both modes, scores per case, prints summary bars and baseline vs fewshot delta per metric.
+12. Updated planning files (phases 6 & 7 marked complete).
+
+### Artifacts Created/Modified
+- `.env.example` (new)
+- `backend/config.py` (new)
+- `backend/agents/__init__.py` (new)
+- `backend/agents/parser_agent.py` (new)
+- `backend/agents/orchestrator.py` (new)
+- `eval/__init__.py` (new)
+- `eval/test_cases.py` (new)
+- `eval/run_eval.py` (new)
+- `requirements.txt` (python-dotenv added)
+- `backend/rag/chat_agent.py` (config import)
+- `backend/api/routes/tasks.py` (orchestrator wired)
+- `assets/plan/task_plan.md` (phases 6 & 7 redefined + marked complete)
+
+### Current Status
+- All 7 phases complete.
+- System ready: install deps → copy .env.example to .env → fill GEMINI_API_KEY → run eval or start server.
+
+### Run Commands
+```bash
+# Install dependencies
+pip install -r requirements.txt
+
+# Run evaluation harness (both modes, all tiers)
+python eval/run_eval.py
+
+# Run fewshot only on medium/hard tiers to see specialisation signal
+python eval/run_eval.py --mode fewshot --tier medium
+
+# Start backend server
+uvicorn backend.api.app:app --reload
+```

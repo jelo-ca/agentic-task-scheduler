@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from datetime import datetime
 from typing import List, Tuple
 
@@ -34,16 +33,17 @@ def ask(question: str, user_timezone: str) -> Tuple[str, List[str]]:
         f"=== QUESTION ===\n{question}"
     )
 
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
+    from backend.config import GEMINI_API_KEY  # noqa: PLC0415 — deferred to avoid circular at import time
+
+    if not GEMINI_API_KEY:
         return "GEMINI_API_KEY not configured.", []
 
-    import google.generativeai as genai
+    from google import genai
 
-    genai.configure(api_key=api_key)
-    model = genai.GenerativeModel(
-        model_name="gemini-2.0-flash",
-        generation_config={"temperature": 0.3},
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    response = client.models.generate_content(
+        model="gemini-2.0-flash",
+        contents=prompt,
+        config=genai.types.GenerateContentConfig(temperature=0.3),
     )
-    response = model.generate_content(prompt)
     return response.text, [c.text for c in chunks]

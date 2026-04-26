@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
 
+from backend.agents import orchestrator
 from backend.api import schemas, store
 from backend.models import TaskObject, TaskStatus
 
@@ -33,13 +34,15 @@ def _to_response(task: TaskObject) -> schemas.TaskResponse:
 
 @router.post("", response_model=schemas.OrchestratorResponse, status_code=201)
 def create_task(body: schemas.CreateTaskRequest):
-    # TODO: wire Orchestrator Agent (Phase 5)
-    task = TaskObject(source_text=body.raw_text, timezone=body.user_timezone)
+    task, pipeline_status, clarification_prompts = orchestrator.run(
+        raw_text=body.raw_text,
+        user_timezone=body.user_timezone,
+    )
     store.save(task)
     return schemas.OrchestratorResponse(
         task=_to_response(task),
-        pipeline_status="draft",
-        clarification_prompts=[],
+        pipeline_status=pipeline_status,
+        clarification_prompts=clarification_prompts,
     )
 
 
