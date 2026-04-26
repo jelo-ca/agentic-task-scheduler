@@ -1,5 +1,30 @@
 # Progress Log
 
+## Session: 2026-04-25 (Phase 8 — Streamlit Personal Scheduler UI)
+
+### Objective
+Implement a Streamlit UI for the scheduler that keeps PawPal visual warmth while shifting interaction toward personal scheduling workflows.
+
+### Actions Completed
+1. Reviewed current backend API contracts (`/tasks`, `/chat`, `/tasks/{id}/confirm`, `/tasks/{id}/sync`, `/tasks/{id}` delete).
+2. Created `frontend/streamlit_app.py` as the new Streamlit frontend entrypoint.
+3. Added PawPal-style visual layer: soft card layout, status pills, priority badges, concise metric header.
+4. Implemented natural-language task composer form wired to `POST /tasks`.
+5. Implemented schedule board with status filtering and per-task actions: confirm, sync, delete.
+6. Implemented scheduler assistant chat panel wired to `POST /chat` with session chat history.
+7. Added frontend run instructions and status updates to `README.md`.
+8. Updated planning artifacts to include and complete Phase 8.
+
+### Artifacts Created/Modified
+- `frontend/streamlit_app.py` (new)
+- `README.md` (updated with Streamlit run section and status)
+- `assets/plan/task_plan.md` (Phase 8 added + completed)
+- `assets/plan/progress.md` (session log)
+
+### Current Status
+- Streamlit personal scheduler UI is implemented and integrated with the existing backend API.
+- Calendar sync action is surfaced in UI but backend sync route still returns placeholder status until OAuth sync wiring is completed.
+
 ## Session: 2026-04-25
 
 ### Objective

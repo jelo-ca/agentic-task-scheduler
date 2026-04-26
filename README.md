@@ -28,6 +28,7 @@ A multiagent personal scheduler that accepts plain-text input, extracts structur
   - [Installation](#installation)
   - [Running the Backend](#running-the-backend)
   - [Running the Evaluation Harness](#running-the-evaluation-harness)
+  - [Running the Streamlit UI](#running-the-streamlit-ui)
 - [Development Notes](#development-notes)
 - [Roadmap](#roadmap)
 
@@ -51,7 +52,7 @@ Key capabilities:
 | RAG chatbot grounded in task store context | ✅ |
 | Few-shot vs baseline evaluation harness | ✅ |
 | Google Calendar OAuth sync | 🔜 Phase 6 |
-| Streamlit UI | 🔜 Phase 6 |
+| Streamlit UI | ✅ |
 
 ---
 
@@ -474,6 +475,27 @@ python eval/run_eval.py --mode fewshot
 
 Expected runtime: ~30–90 seconds depending on Gemini API latency (24 API calls for a full `--mode both` run).
 
+### Running the Streamlit UI
+
+Start the backend API first:
+
+```bash
+uvicorn backend.api.app:app --reload
+```
+
+In another terminal, run the frontend:
+
+```bash
+streamlit run frontend/streamlit_app.py
+```
+
+The Streamlit app opens at `http://localhost:8501` and provides:
+
+- Natural-language task composer (`POST /tasks`)
+- Personal schedule board with status and priority badges
+- Confirm and sync task actions
+- Scheduler chatbot panel (`POST /chat`)
+
 ---
 
 ## Development Notes
@@ -521,7 +543,7 @@ Mermaid diagrams covering the full system are in `assets/diagrams/`.
 | 6 | Few-shot parser specialization | ✅ Complete |
 | 7 | Evaluation harness | ✅ Complete |
 | — | Google Calendar OAuth integration | 🔜 Planned |
-| — | Streamlit frontend | 🔜 Planned |
+| — | Streamlit frontend | ✅ Complete |
 | — | Persistent task store | 🔜 Planned |
 | — | Conflict detection + resolution UI | 🔜 Planned |
 

@@ -242,6 +242,23 @@ retrieved_context: list[str]   # injected by retrieval pipeline
 - Simplified `main.py` into a thin entrypoint that runs frontend CLI (`run_cli_demo`).
 - Verified the CLI entrypoint still runs successfully with `python main.py`.
 
+## Implementation Findings: Streamlit Personal Scheduler UI (Phase 8)
+- Added `frontend/streamlit_app.py` as a dedicated Streamlit frontend, preserving PawPal style cues (friendly theme, card-based rows, status/priority pills) while focusing interactions around personal task scheduling.
+- UI is API-driven and currently uses:
+  - `POST /tasks` for natural-language task creation,
+  - `GET /tasks` for schedule board rendering,
+  - `POST /tasks/{id}/confirm` for lifecycle progression,
+  - `POST /tasks/{id}/sync` for calendar sync action trigger,
+  - `DELETE /tasks/{id}` for removal,
+  - `POST /chat` for the scheduler assistant.
+- Streamlit layout now mirrors the intended product flow:
+  - left column = task composer + schedule board
+  - right column = grounded scheduler chat assistant
+- Added explicit run instructions in `README.md` for two-terminal startup:
+  1. `uvicorn backend.api.app:app --reload`
+  2. `streamlit run frontend/streamlit_app.py`
+- Current known limitation remains backend-side: sync action can be invoked in UI but returns non-final status until Google Calendar OAuth wiring is implemented.
+
 ---
 
 ## Phase 4: Google Calendar API Schema Analysis

@@ -1,0 +1,369 @@
+from __future__ import annotations
+
+from collections import Counter
+from datetime import datetime
+from typing import Any
+
+import httpx
+import streamlit as st
+
+
+DEFAULT_API_BASE = "http://localhost:8000"
+DEFAULT_TIMEZONE = "America/Los_Angeles"
+STATUS_ORDER = {"draft": 0, "confirmed": 1, "synced": 2, "error": 3}
+STATUS_EMOJI = {"draft": "⏳", "confirmed": "🟡", "synced": "✅", "error": "⚠️"}
+PRIORITY_EMOJI = {"low": "🟢", "medium": "🟡", "high": "🔴"}
+
+
+def _inject_theme() -> None:
+    st.markdown(
+        """
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Mali:ital,wght@0,200;0,300;0,400;0,500;0,600;0,700;1,200;1,300;1,400;1,500;1,600;1,700&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Mali', sans-serif !important;
+    }
+
+    .stApp, .main .block-container {
+        background-color: #F5F1EA !important;
+    }
+
+    .block-container {
+        max-width: 980px;
+        padding-top: 1rem;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+        color: #4a342a !important;
+        font-family: 'Mali', sans-serif !important;
+    }
+
+    label, p, .stCaption p, div[data-testid="stMarkdownContainer"] p {
+        color: #7d5a44 !important;
+        font-family: 'Mali', sans-serif !important;
+    }
+
+    input, textarea {
+        background-color: #d7c9b8 !important;
+        color: #4a342a !important;
+        border-color: #b2967d !important;
+        font-family: 'Mali', sans-serif !important;
+    }
+    [data-baseweb="select"] * {
+        background-color: #d7c9b8 !important;
+        color: #4a342a !important;
+        font-family: 'Mali', sans-serif !important;
+    }
+
+    .stButton > button {
+        background-color: #b2967d !important;
+        color: #F5F1EA !important;
+        border: none !important;
+        border-radius: 8px !important;
+        font-family: 'Mali', sans-serif !important;
+        font-weight: 600 !important;
+        padding: 0.4rem 1.1rem !important;
+    }
+    .stButton > button:hover {
+        background-color: #7d5a44 !important;
+        color: #F5F1EA !important;
+    }
+
+    .stTabs [data-baseweb="tab-list"] {
+        background-color: #d7c9b8 !important;
+        border-radius: 10px !important;
+        padding: 4px !important;
+        gap: 4px !important;
+        width: 100% !important;
+    }
+    .stTabs [data-baseweb="tab"] {
+        background-color: transparent !important;
+        color: #7d5a44 !important;
+        font-family: 'Mali', sans-serif !important;
+        border-radius: 8px !important;
+        font-weight: 500 !important;
+        flex: 1 !important;
+        justify-content: center !important;
+    }
+    .stTabs [aria-selected="true"] {
+        background-color: #b2967d !important;
+        color: #F5F1EA !important;
+    }
+
+    [data-testid="metric-container"] {
+        background-color: #d7c9b8 !important;
+        border-radius: 8px !important;
+        padding: 8px !important;
+    }
+
+    hr {
+        border-color: #d7c9b8 !important;
+    }
+
+    .task-card {
+        background-color: #e8e0d4;
+        border-left: 4px solid #b2967d;
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin-bottom: 10px;
+        font-family: 'Mali', sans-serif;
+    }
+    .task-card .task-title {
+        font-size: 1.05em;
+        font-weight: 600;
+        color: #4a342a;
+        margin-bottom: 4px;
+    }
+    .task-card .task-meta {
+        color: #7d5a44;
+        font-size: 0.88em;
+    }
+    .task-card-actionable {
+        border-radius: 8px 8px 0 0 !important;
+        margin-bottom: 0 !important;
+    }
+    .element-container:has(.task-card-actionable) + div[data-testid="stHorizontalBlock"] {
+        margin-bottom: 10px !important;
+        gap: 2px !important;
+    }
+    .element-container:has(.task-card-actionable) + div[data-testid="stHorizontalBlock"] .stButton > button {
+        border-radius: 0 !important;
+    }
+    .element-container:has(.task-card-actionable) + div[data-testid="stHorizontalBlock"] [data-testid="column"]:first-child .stButton > button {
+        border-bottom-left-radius: 8px !important;
+    }
+    .element-container:has(.task-card-actionable) + div[data-testid="stHorizontalBlock"] [data-testid="column"]:last-child .stButton > button {
+        border-bottom-right-radius: 8px !important;
+    }
+</style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _api_request(method: str, path: str, **kwargs: Any) -> tuple[bool, Any]:
+    base = st.session_state.get("api_base", DEFAULT_API_BASE).rstrip("/")
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            response = client.request(method, f"{base}{path}", **kwargs)
+        if response.status_code >= 400:
+            try:
+                payload = response.json()
+                return False, payload.get("detail", payload)
+            except Exception:
+                return False, response.text
+        if response.headers.get("content-type", "").startswith("application/json"):
+            return True, response.json()
+        return True, {}
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _format_datetime(value: str | None) -> str:
+    if not value:
+        return "Unscheduled"
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return dt.strftime("%b %d · %H:%M")
+    except Exception:
+        return value
+
+
+def _load_tasks() -> list[dict[str, Any]]:
+    ok, payload = _api_request("GET", "/tasks")
+    if not ok:
+        st.error(f"Could not load tasks: {payload}")
+        return []
+    tasks = payload if isinstance(payload, list) else []
+    tasks.sort(
+        key=lambda item: (
+            STATUS_ORDER.get(item.get("status", "draft"), 99),
+            item.get("start_at") or "",
+            item.get("created_at") or "",
+        )
+    )
+    return tasks
+
+
+def _render_task_card(task: dict[str, Any]) -> None:
+    status = task.get("status", "draft")
+    priority = task.get("priority", "medium")
+    title = task.get("title") or "Untitled task"
+    start = _format_datetime(task.get("start_at"))
+    end = _format_datetime(task.get("end_at"))
+    timezone = task.get("timezone", DEFAULT_TIMEZONE)
+    meta = (
+        f"{PRIORITY_EMOJI.get(priority, '🟡')} {priority} · "
+        f"{STATUS_EMOJI.get(status, '⏳')} {status} · "
+        f"{start} -> {end} · {timezone}"
+    )
+
+    st.markdown(
+        f"""
+        <div class="task-card task-card-actionable">
+            <div class="task-title">{title}</div>
+            <div class="task-meta">{meta}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        if st.button("✓ Confirm", key=f"confirm_{task['id']}", use_container_width=True):
+            ok, payload = _api_request("POST", f"/tasks/{task['id']}/confirm")
+            if ok:
+                st.success("Task confirmed.")
+                st.rerun()
+            else:
+                st.error(f"Confirm failed: {payload}")
+    with c2:
+        if st.button("📅 Sync", key=f"sync_{task['id']}", use_container_width=True):
+            ok, payload = _api_request("POST", f"/tasks/{task['id']}/sync")
+            if ok and payload.get("status") == "synced":
+                st.success("Task synced.")
+                st.rerun()
+            elif ok:
+                st.warning(f"Sync status: {payload.get('status', 'unknown')}")
+            else:
+                st.error(f"Sync failed: {payload}")
+    with c3:
+        if st.button("🗑 Delete", key=f"delete_{task['id']}", use_container_width=True):
+            ok, payload = _api_request("DELETE", f"/tasks/{task['id']}")
+            if ok:
+                st.success("Task deleted.")
+                st.rerun()
+            else:
+                st.error(f"Delete failed: {payload}")
+
+    if task.get("description"):
+        st.caption(task["description"])
+    if task.get("clarification_prompts"):
+        st.warning("Clarification needed: " + "; ".join(task["clarification_prompts"]))
+
+
+def _render_add_task_tab(default_timezone: str) -> None:
+    st.subheader("Natural-language planner")
+    with st.expander("New Task", expanded=True):
+        with st.form("create_task_form", clear_on_submit=True):
+            raw_text = st.text_area(
+                "What do you want to schedule?",
+                placeholder="Example: Submit project update EOD Friday, high priority.",
+                height=110,
+            )
+            user_timezone = st.text_input("Timezone", value=default_timezone)
+            submit = st.form_submit_button("Add task", use_container_width=True)
+
+        if submit:
+            if not raw_text.strip():
+                st.warning("Please enter task details.")
+                return
+            ok, payload = _api_request(
+                "POST",
+                "/tasks",
+                json={"raw_text": raw_text, "user_timezone": user_timezone},
+            )
+            if ok:
+                st.success(f"Task created ({payload.get('pipeline_status', 'draft')}).")
+                st.rerun()
+            else:
+                st.error(f"Create task failed: {payload}")
+
+
+def _render_tasks_tab(tasks: list[dict[str, Any]]) -> None:
+    st.caption(f"Showing {len(tasks)} task(s)")
+    status_filter = st.radio(
+        "Filter by status",
+        ["all", "draft", "confirmed", "synced", "error"],
+        horizontal=True,
+    )
+    filtered = tasks if status_filter == "all" else [t for t in tasks if t.get("status") == status_filter]
+    if not filtered:
+        st.info("No matching tasks.")
+        return
+    for task in filtered:
+        _render_task_card(task)
+
+
+def _render_schedule_tab(tasks: list[dict[str, Any]]) -> None:
+    st.subheader("Daily schedule")
+    dated = [t for t in tasks if t.get("start_at")]
+    if not dated:
+        st.warning("No scheduled items yet.")
+        return
+    for task in sorted(dated, key=lambda t: t.get("start_at") or ""):
+        _render_task_card(task)
+
+
+def _render_chat_tab(default_timezone: str) -> None:
+    st.subheader("Scheduler assistant")
+    st.caption("Ask questions grounded in your schedule.")
+    if "chat_messages" not in st.session_state:
+        st.session_state.chat_messages = []
+    for message in st.session_state.chat_messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+    question = st.chat_input("Ask: What should I prioritize tomorrow?")
+    if not question:
+        return
+    st.session_state.chat_messages.append({"role": "user", "content": question})
+    with st.chat_message("assistant"):
+        with st.spinner("Thinking..."):
+            ok, payload = _api_request(
+                "POST",
+                "/chat",
+                json={"question": question, "user_timezone": default_timezone},
+            )
+        if ok:
+            answer = payload.get("answer", "No answer returned.")
+            st.markdown(answer)
+            st.session_state.chat_messages.append({"role": "assistant", "content": answer})
+        else:
+            error = f"Chat failed: {payload}"
+            st.error(error)
+            st.session_state.chat_messages.append({"role": "assistant", "content": error})
+
+
+def main() -> None:
+    st.set_page_config(page_title="PawPal+", page_icon="🐾", layout="centered")
+    _inject_theme()
+
+    with st.sidebar:
+        st.subheader("Workspace")
+        st.session_state.api_base = st.text_input("Backend API URL", value=DEFAULT_API_BASE)
+        default_timezone = st.text_input("Default timezone", value=DEFAULT_TIMEZONE)
+        st.divider()
+        st.caption("Start backend:")
+        st.code("uvicorn backend.api.app:app --reload")
+        st.caption("Start frontend:")
+        st.code("streamlit run frontend/streamlit_app.py")
+
+    tasks = _load_tasks()
+    counts = Counter(t.get("status", "draft") for t in tasks)
+
+    st.title("🐾 PawPal+")
+    st.caption("Your cozy personal scheduler")
+    st.divider()
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Tasks", len(tasks))
+    c2.metric("Draft", counts.get("draft", 0))
+    c3.metric("Confirmed", counts.get("confirmed", 0))
+    c4.metric("Synced", counts.get("synced", 0))
+
+    tab_add, tab_tasks, tab_schedule, tab_chat = st.tabs(
+        ["➕ Add Task", "📋 My Tasks", "📅 Daily Schedule", "💬 Assistant"]
+    )
+    with tab_add:
+        _render_add_task_tab(default_timezone)
+    with tab_tasks:
+        _render_tasks_tab(tasks)
+    with tab_schedule:
+        _render_schedule_tab(tasks)
+    with tab_chat:
+        _render_chat_tab(default_timezone)
+
+
+if __name__ == "__main__":
+    main()

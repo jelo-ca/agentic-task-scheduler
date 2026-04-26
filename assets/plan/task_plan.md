@@ -22,6 +22,7 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 | 5 | RAG design for scheduler chatbot | complete | Retrieval pipeline, indexing cadence, prompt/context strategy |
 | 6 | Few-shot specialization | complete | parser_agent.py baseline vs fewshot modes; measurable delta via eval harness |
 | 7 | Test harness and evaluation script | complete | eval/run_eval.py — per-case scores, confidence, baseline vs fewshot delta table |
+| 8 | Streamlit scheduler UI | complete | PawPal-themed personal scheduler dashboard wired to backend tasks/chat APIs |
 
 ## Architecture Decisions (Living)
 1. Use strict frontend/backend separation:
@@ -68,6 +69,7 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 - API specification draft
 - Milestone-based execution roadmap
 - Risk register + mitigation playbook
+- Streamlit frontend for personal scheduling workflows (task composer, board, chat panel)
 
 ## Open Questions
 ~~1. Preferred backend stack (continue Python vs split stack)?~~ → Full Python.
@@ -85,3 +87,4 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 - All phases marked `complete`.
 - A clear implementation-ready plan exists for orchestrator, calendar sync, and RAG chatbot.
 - Frontend/backend separation and interfaces are explicitly documented.
+- Streamlit UI is runnable locally and wired to `/tasks` and `/chat` endpoints.
