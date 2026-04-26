@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import calendar
 from collections import Counter
 from datetime import datetime
 from typing import Any
@@ -40,7 +41,7 @@ def _inject_theme() -> None:
     }
 
     label, p, .stCaption p, div[data-testid="stMarkdownContainer"] p {
-        color: #7d5a44 !important;
+        color: #4a342a !important;
         font-family: 'Mali', sans-serif !important;
     }
 
@@ -145,6 +146,15 @@ def _inject_theme() -> None:
     [data-testid="stPopoverContent"] {
         width: 440px !important;
         max-width: 440px !important;
+    }
+    .calendar-event-details {
+        color: #2f2119;
+        background-color: #e8e0d4;
+        border-left: 3px solid #7d5a44;
+        border-radius: 6px;
+        padding: 6px 8px;
+        margin: 4px 0 8px 0;
+        font-size: 0.85em;
     }
 </style>
         """,
@@ -314,12 +324,98 @@ def _render_tasks_tab(tasks: list[dict[str, Any]]) -> None:
 
 def _render_schedule_tab(tasks: list[dict[str, Any]]) -> None:
     st.subheader("Daily schedule")
-    dated = [t for t in tasks if t.get("start_at")]
-    if not dated:
-        st.warning("No scheduled items yet.")
-        return
-    for task in sorted(dated, key=lambda t: t.get("start_at") or ""):
-        _render_task_card(task, key_prefix="schedule_tab")
+    confirmed = [t for t in tasks if t.get("status") == "confirmed" and t.get("start_at")]
+
+    dated_items: list[tuple[dict[str, Any], datetime]] = []
+    for task in confirmed:
+        try:
+            dt = datetime.fromisoformat(task["start_at"].replace("Z", "+00:00"))
+            dated_items.append((task, dt))
+        except Exception:
+            continue
+
+    now = datetime.now()
+    years_with_data = sorted({dt.year for _, dt in dated_items})
+    year_options = years_with_data if years_with_data else [now.year]
+    if now.year not in year_options:
+        year_options.append(now.year)
+        year_options.sort()
+
+    month_names = list(calendar.month_name)[1:]
+    controls_col_1, controls_col_2 = st.columns(2)
+    with controls_col_1:
+        selected_year = st.selectbox(
+            "Year",
+            year_options,
+            index=year_options.index(now.year) if now.year in year_options else 0,
+        )
+    with controls_col_2:
+        selected_month_name = st.selectbox(
+            "Month",
+            month_names,
+            index=now.month - 1,
+        )
+    selected_month_num = month_names.index(selected_month_name) + 1
+
+    tasks_by_day: dict[int, list[tuple[dict[str, Any], datetime]]] = {}
+    for task, dt in dated_items:
+        if dt.year == selected_year and dt.month == selected_month_num:
+            tasks_by_day.setdefault(dt.day, []).append((task, dt))
+    for day_tasks in tasks_by_day.values():
+        day_tasks.sort(key=lambda item: item[1])
+
+    weekday_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    for day_name, col in zip(weekday_names, st.columns(7)):
+        col.markdown(f"**{day_name}**")
+
+    month_grid = calendar.Calendar(firstweekday=0).monthdayscalendar(
+        selected_year, selected_month_num
+    )
+    for week in month_grid:
+        week_cols = st.columns(7)
+        for i, day in enumerate(week):
+            with week_cols[i]:
+                if day == 0:
+                    st.markdown(" ")
+                    continue
+                st.markdown(f"**{day}**")
+                day_tasks = tasks_by_day.get(day, [])
+                if not day_tasks:
+                    st.caption("—")
+                    continue
+                for task, dt in day_tasks:
+                    title = task.get("title") or "Untitled task"
+                    task_id = task.get("id", title)
+                    event_key = f"schedule_event_open_{task_id}_{dt.isoformat()}"
+                    if event_key not in st.session_state:
+                        st.session_state[event_key] = False
+
+                    if st.button(
+                        f"{dt.strftime('%H:%M')} {title}",
+                        key=f"schedule_event_btn_{task_id}_{dt.isoformat()}",
+                        use_container_width=True,
+                    ):
+                        st.session_state[event_key] = not st.session_state[event_key]
+
+                    if st.session_state[event_key]:
+                        description = task.get("description") or "No description provided."
+                        priority = task.get("priority", "medium")
+                        timezone = task.get("timezone", DEFAULT_TIMEZONE)
+                        end_at = _format_datetime(task.get("end_at"))
+                        st.markdown(
+                            f"""
+                            <div class="calendar-event-details">
+                                <strong>{STATUS_EMOJI.get('confirmed', '🟡')} Confirmed</strong><br/>
+                                <strong>Priority:</strong> {priority}<br/>
+                                <strong>Ends:</strong> {end_at}<br/>
+                                <strong>Timezone:</strong> {timezone}<br/>
+                                <strong>Details:</strong> {description}
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+    if not tasks_by_day:
+        st.caption("No confirmed events this month.")
 
 
 def _render_chat_tab(default_timezone: str) -> None:
