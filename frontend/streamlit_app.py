@@ -4,6 +4,7 @@ import calendar
 from collections import Counter
 from datetime import datetime
 from typing import Any
+from zoneinfo import available_timezones
 
 import httpx
 import streamlit as st
@@ -14,6 +15,7 @@ DEFAULT_TIMEZONE = "America/Los_Angeles"
 STATUS_ORDER = {"draft": 0, "confirmed": 1, "synced": 2, "error": 3}
 STATUS_EMOJI = {"draft": "⏳", "confirmed": "🟡", "synced": "✅", "error": "⚠️"}
 PRIORITY_EMOJI = {"low": "🟢", "medium": "🟡", "high": "🔴"}
+TIMEZONE_OPTIONS = sorted(available_timezones())
 
 
 def _format_confidence(value: Any) -> str | None:
@@ -170,6 +172,42 @@ def _inject_theme() -> None:
         margin: 4px 0 8px 0;
         font-size: 0.85em;
     }
+
+    .dv-card {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+        background-color: #e8e0d4;
+        border-left: 4px solid #b2967d;
+        border-radius: 10px;
+        padding: 14px 18px;
+        margin-bottom: 14px;
+    }
+    .dv-time {
+        font-size: 1.15em;
+        font-weight: 700;
+        color: #7d5a44;
+        min-width: 52px;
+        padding-top: 2px;
+        flex-shrink: 0;
+    }
+    .dv-body { flex: 1; }
+    .dv-title {
+        font-size: 1.05em;
+        font-weight: 600;
+        color: #4a342a;
+        margin-bottom: 5px;
+    }
+    .dv-meta {
+        color: #7d5a44;
+        font-size: 0.85em;
+    }
+    .dv-desc {
+        color: #4a342a;
+        font-size: 0.85em;
+        font-style: italic;
+        margin-top: 6px;
+    }
 </style>
         """,
         unsafe_allow_html=True,
@@ -247,19 +285,22 @@ def _render_task_card(task: dict[str, Any], key_prefix: str = "tasks") -> None:
         unsafe_allow_html=True,
     )
 
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        if st.button(
-            "✓ Confirm",
-            key=f"{key_prefix}_confirm_{task['id']}",
-            use_container_width=True,
-        ):
-            ok, payload = _api_request("POST", f"/tasks/{task['id']}/confirm")
-            if ok:
-                st.success("Task confirmed.")
-                st.rerun()
-            else:
-                st.error(f"Confirm failed: {payload}")
+    if status in ("confirmed", "synced"):
+        c2, c3 = st.columns(2)
+    else:
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            if st.button(
+                "✓ Confirm",
+                key=f"{key_prefix}_confirm_{task['id']}",
+                use_container_width=True,
+            ):
+                ok, payload = _api_request("POST", f"/tasks/{task['id']}/confirm")
+                if ok:
+                    st.success("Task confirmed.")
+                    st.rerun()
+                else:
+                    st.error(f"Confirm failed: {payload}")
     with c2:
         if st.button(
             "📅 Sync",
@@ -298,7 +339,10 @@ def _render_task_card(task: dict[str, Any], key_prefix: str = "tasks") -> None:
 
 
 def _render_add_task_tab(default_timezone: str) -> None:
-    st.subheader("Natural-language planner")
+    if "pending_clarification" not in st.session_state:
+        st.session_state.pending_clarification = None
+
+    st.subheader("Planner")
     with st.expander("New Task", expanded=True):
         with st.form("create_task_form", clear_on_submit=True):
             raw_text = st.text_area(
@@ -306,7 +350,6 @@ def _render_add_task_tab(default_timezone: str) -> None:
                 placeholder="Example: Submit project update EOD Friday, high priority.",
                 height=110,
             )
-            user_timezone = st.text_input("Timezone", value=default_timezone)
             submit = st.form_submit_button("Add task", use_container_width=True)
 
         if submit:
@@ -316,13 +359,43 @@ def _render_add_task_tab(default_timezone: str) -> None:
             ok, payload = _api_request(
                 "POST",
                 "/tasks",
-                json={"raw_text": raw_text, "user_timezone": user_timezone},
+                json={"raw_text": raw_text, "user_timezone": default_timezone},
             )
             if ok:
-                st.success(f"Task created ({payload.get('pipeline_status', 'draft')}).")
+                clarification_prompts = payload.get("clarification_prompts", [])
+                pipeline_status = payload.get("pipeline_status", "draft")
+                created_task = payload.get("task", {})
+                created_task_id = created_task.get("id")
+
+                if pipeline_status == "needs_clarification" and clarification_prompts:
+                    st.session_state.pending_clarification = {
+                        "task_id": created_task_id,
+                        "prompts": clarification_prompts,
+                    }
+                    st.warning("Task added with clarification prompts. You can still confirm it below.")
+                else:
+                    st.session_state.pending_clarification = None
+                    st.success(f"Task created ({pipeline_status}).")
                 st.rerun()
             else:
                 st.error(f"Create task failed: {payload}")
+
+    pending = st.session_state.get("pending_clarification")
+    if pending and pending.get("prompts"):
+        st.info("Clarification needed for your latest task:")
+        for i, prompt in enumerate(pending["prompts"], start=1):
+            st.text_input(
+                f"{i}. {prompt}",
+                key=f"clarification_answer_{i}",
+                placeholder="Type your answer (optional for now)",
+            )
+        st.caption(
+            "These prompts are shown to help refine your task. "
+            "Confirm remains available in My Tasks."
+        )
+        if st.button("Dismiss clarification prompts", key="dismiss_clarifications"):
+            st.session_state.pending_clarification = None
+            st.rerun()
 
 
 def _render_tasks_tab(tasks: list[dict[str, Any]]) -> None:
@@ -340,7 +413,55 @@ def _render_tasks_tab(tasks: list[dict[str, Any]]) -> None:
         _render_task_card(task, key_prefix="tasks_tab")
 
 
-def _render_schedule_tab(tasks: list[dict[str, Any]]) -> None:
+def _render_day_view(
+    day: int,
+    month: int,
+    year: int,
+    day_tasks: list[tuple[dict[str, Any], datetime]],
+    default_timezone: str,
+) -> None:
+    back_col, title_col = st.columns([0.22, 0.78])
+    with back_col:
+        if st.button("← Month", key="day_view_back", use_container_width=True):
+            st.session_state.schedule_selected_day = None
+            st.rerun()
+    with title_col:
+        st.subheader(datetime(year, month, day).strftime("%A, %B %d %Y"))
+
+    st.divider()
+
+    if not day_tasks:
+        st.caption("No tasks scheduled for this day.")
+        return
+
+    with st.container(height=520, border=False):
+        for task, dt in day_tasks:
+            title = task.get("title") or "Untitled task"
+            description = task.get("description") or ""
+            priority = task.get("priority", "medium")
+            status = task.get("status", "draft")
+            end_at = _format_datetime(task.get("end_at"))
+            timezone = task.get("timezone", default_timezone)
+            desc_html = f'<div class="dv-desc">{description}</div>' if description else ""
+            meta = (
+                f'{PRIORITY_EMOJI.get(priority, "🟡")} {priority} &nbsp;&middot;&nbsp;'
+                f'{STATUS_EMOJI.get(status, "⏳")} {status} &nbsp;&middot;&nbsp;'
+                f"ends {end_at} &nbsp;&middot;&nbsp; {timezone}"
+            )
+            html = (
+                '<div class="dv-card">'
+                f'<div class="dv-time">{dt.strftime("%H:%M")}</div>'
+                '<div class="dv-body">'
+                f'<div class="dv-title">{title}</div>'
+                f'<div class="dv-meta">{meta}</div>'
+                f'{desc_html}'
+                '</div>'
+                '</div>'
+            )
+            st.markdown(html, unsafe_allow_html=True)
+
+
+def _render_schedule_tab(tasks: list[dict[str, Any]], default_timezone: str) -> None:
     st.subheader("Daily schedule")
     confirmed = [t for t in tasks if t.get("status") == "confirmed" and t.get("start_at")]
 
@@ -382,6 +503,17 @@ def _render_schedule_tab(tasks: list[dict[str, Any]]) -> None:
     for day_tasks in tasks_by_day.values():
         day_tasks.sort(key=lambda item: item[1])
 
+    selected_day = st.session_state.get("schedule_selected_day")
+    if selected_day:
+        _render_day_view(
+            selected_day,
+            selected_month_num,
+            selected_year,
+            tasks_by_day.get(selected_day, []),
+            default_timezone,
+        )
+        return
+
     weekday_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     for day_name, col in zip(weekday_names, st.columns(7)):
         col.markdown(f"**{day_name}**")
@@ -401,37 +533,14 @@ def _render_schedule_tab(tasks: list[dict[str, Any]]) -> None:
                 if not day_tasks:
                     st.caption("—")
                     continue
-                for task, dt in day_tasks:
-                    title = task.get("title") or "Untitled task"
-                    task_id = task.get("id", title)
-                    event_key = f"schedule_event_open_{task_id}_{dt.isoformat()}"
-                    if event_key not in st.session_state:
-                        st.session_state[event_key] = False
-
-                    if st.button(
-                        f"{dt.strftime('%H:%M')} {title}",
-                        key=f"schedule_event_btn_{task_id}_{dt.isoformat()}",
-                        use_container_width=True,
-                    ):
-                        st.session_state[event_key] = not st.session_state[event_key]
-
-                    if st.session_state[event_key]:
-                        description = task.get("description") or "No description provided."
-                        priority = task.get("priority", "medium")
-                        timezone = task.get("timezone", DEFAULT_TIMEZONE)
-                        end_at = _format_datetime(task.get("end_at"))
-                        st.markdown(
-                            f"""
-                            <div class="calendar-event-details">
-                                <strong>{STATUS_EMOJI.get('confirmed', '🟡')} Confirmed</strong><br/>
-                                <strong>Priority:</strong> {priority}<br/>
-                                <strong>Ends:</strong> {end_at}<br/>
-                                <strong>Timezone:</strong> {timezone}<br/>
-                                <strong>Details:</strong> {description}
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
+                n = len(day_tasks)
+                if st.button(
+                    f"{n} task{'s' if n > 1 else ''}",
+                    key=f"cal_day_{selected_year}_{selected_month_num}_{day}",
+                    use_container_width=True,
+                ):
+                    st.session_state.schedule_selected_day = day
+                    st.rerun()
     if not tasks_by_day:
         st.caption("No confirmed events this month.")
 
@@ -500,13 +609,22 @@ def _render_chat_tab(default_timezone: str) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="PawPal+", page_icon="🐾", layout="centered")
+    st.set_page_config(page_title="PlanPal+", page_icon="🗓️", layout="centered")
     _inject_theme()
 
     with st.sidebar:
-        st.subheader("Workspace")
-        st.session_state.api_base = st.text_input("Backend API URL", value=DEFAULT_API_BASE)
-        default_timezone = st.text_input("Default timezone", value=DEFAULT_TIMEZONE)
+        st.subheader("Settings")
+        default_tz_index = (
+            TIMEZONE_OPTIONS.index(DEFAULT_TIMEZONE)
+            if DEFAULT_TIMEZONE in TIMEZONE_OPTIONS
+            else 0
+        )
+        default_timezone = st.selectbox(
+            "Timezone",
+            TIMEZONE_OPTIONS,
+            index=default_tz_index,
+            help="Used when creating tasks and asking schedule questions.",
+        )
         st.divider()
         st.subheader("Developer")
         st.session_state.show_dev_confidence = st.toggle(
@@ -514,16 +632,11 @@ def main() -> None:
             value=st.session_state.get("show_dev_confidence", False),
             help="Display confidence percentages for agent-generated responses when available.",
         )
-        st.divider()
-        st.caption("Start backend:")
-        st.code("uvicorn backend.api.app:app --reload")
-        st.caption("Start frontend:")
-        st.code("streamlit run frontend/streamlit_app.py")
 
     tasks = _load_tasks()
     counts = Counter(t.get("status", "draft") for t in tasks)
 
-    st.title("🐾 PawPal+")
+    st.title("🗓️ PlanPal+")
     st.caption("Your cozy personal scheduler")
     st.divider()
 
@@ -545,7 +658,7 @@ def main() -> None:
     with tab_tasks:
         _render_tasks_tab(tasks)
     with tab_schedule:
-        _render_schedule_tab(tasks)
+        _render_schedule_tab(tasks, default_timezone)
 
 
 if __name__ == "__main__":
