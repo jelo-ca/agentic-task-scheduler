@@ -13,7 +13,10 @@ import pytz
 
 from backend.agents.parser_agent import parse_task
 from backend.config import DEFAULT_TIMEZONE
+from backend.logging_utils import get_component_logger
 from backend.models import TaskObject, TaskPriority, TaskStatus
+
+logger = get_component_logger("agent.orchestrator")
 
 _PRIORITY_MAP = {
     "low": TaskPriority.LOW,
@@ -75,18 +78,26 @@ def run(
     (task, pipeline_status, clarification_prompts)
     pipeline_status: "draft" | "needs_clarification" | "error"
     """
+    logger.debug("[OrchestratorAgent] run started mode=%s user_timezone=%s", mode, user_timezone)
     tz_name = user_timezone or DEFAULT_TIMEZONE
     try:
         tz = pytz.timezone(tz_name)
     except pytz.UnknownTimeZoneError:
         tz = pytz.timezone(DEFAULT_TIMEZONE)
         tz_name = DEFAULT_TIMEZONE
+        logger.debug("Invalid timezone provided; defaulted to %s.", DEFAULT_TIMEZONE)
 
     # 1. Parse via Gemini
     try:
         parsed = parse_task(raw_text, mode=mode)
     except Exception as exc:
+        logger.exception("[OrchestratorAgent] parser step failed.")
         task = TaskObject(source_text=raw_text, timezone=tz_name, status=TaskStatus.ERROR)
+        logger.debug(
+            "[OrchestratorAgent] return status=error task_id=%s clarifications=%s",
+            task.id,
+            [f"Parsing failed: {exc}"],
+        )
         return task, "error", [f"Parsing failed: {exc}"]
 
     # 2. Resolve temporal expressions
@@ -99,6 +110,12 @@ def run(
             start_at = _resolve_datetime(expr, tz)
         elif end_at is None:
             end_at = _resolve_datetime(expr, tz)
+    logger.debug(
+        "[OrchestratorAgent] temporal resolution expressions=%s start_at=%s end_at=%s",
+        len(time_exprs),
+        start_at.isoformat() if start_at else None,
+        end_at.isoformat() if end_at else None,
+    )
 
     # 3. Normalize → TaskObject
     priority = _PRIORITY_MAP.get(
@@ -126,4 +143,19 @@ def run(
     else:
         pipeline_status = "needs_clarification"
 
+    logger.debug(
+        "[OrchestratorAgent] return status=%s task=%s clarifications=%s",
+        pipeline_status,
+        {
+            "id": task.id,
+            "title": task.title,
+            "priority": task.priority.value,
+            "timezone": task.timezone,
+            "confidence": task.confidence,
+            "status": task.status.value,
+            "start_at": task.start_at.isoformat() if task.start_at else None,
+            "end_at": task.end_at.isoformat() if task.end_at else None,
+        },
+        task.clarification_prompts,
+    )
     return task, pipeline_status, task.clarification_prompts

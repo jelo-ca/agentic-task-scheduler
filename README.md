@@ -403,11 +403,14 @@ cp .env.example .env
 | Variable | Required | Description |
 |---|---|---|
 | `GEMINI_API_KEY` | **Yes** | Google AI Studio API key — used by the Parser Agent and RAG Chat Agent |
+| `GEMINI_MODEL` | No | Gemini model ID for parser/chat agents; default: `gemini-2.5-flash` |
+| `GEMINI_FALLBACK_MODEL` | No | Retry model used when `GEMINI_MODEL` returns 404/deprecated; default: `gemini-2.5-flash` |
 | `GOOGLE_CALENDAR_CLIENT_ID` | No *(Phase 6)* | OAuth 2.0 client ID from Google Cloud Console |
 | `GOOGLE_CALENDAR_CLIENT_SECRET` | No *(Phase 6)* | OAuth 2.0 client secret |
 | `GOOGLE_CALENDAR_REDIRECT_URI` | No | Default: `http://localhost:8501/oauth2callback` |
 | `GOOGLE_CALENDAR_TOKEN_PATH` | No | Path to persisted OAuth token file; default: `.google_token.json` |
 | `DEFAULT_TIMEZONE` | No | IANA timezone for task parsing and RAG window; default: `America/Los_Angeles` |
+| `DEV_COMPONENT_LOGGING` | No | Enables debug logs for system components (`true`/`false`), default: `false` |
 
 Obtain a Gemini API key at [Google AI Studio](https://aistudio.google.com/app/apikey).
 

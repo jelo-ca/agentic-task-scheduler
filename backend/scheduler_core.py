@@ -3,6 +3,10 @@ from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 from enum import Enum, auto
 
+from backend.logging_utils import get_component_logger
+
+logger = get_component_logger("scheduler.core")
+
 
 class TaskStatus(Enum):
     PENDING = auto()
@@ -217,12 +221,15 @@ class PetTaskScheduler:
 
     def __init__(self):
         self._tasks: Dict[str, PetTask] = {}
+        logger.debug("PetTaskScheduler initialized.")
 
     def createTaskForPet(self, pet: Pet, task: PetTask) -> bool:
         """Creates a task for a specific pet."""
         if not pet.addTask(task):
+            logger.debug("Task create rejected for pet=%s task=%s", pet.uid, task.uid)
             return False
         self._tasks[task.uid] = task
+        logger.debug("Task created for pet=%s task=%s", pet.uid, task.uid)
         return True
 
     def _next_available_slot(self, candidate: PetTask) -> datetime:
@@ -274,6 +281,11 @@ class PetTaskScheduler:
             for t in conflicts
         )
         suggested = self._next_available_slot(candidate)
+        logger.debug(
+            "Conflict detected for task=%s conflicts=%s",
+            candidate.uid,
+            len(conflicts),
+        )
         return (
             f"Warning: '{candidate.title}' conflicts with {names} "
             f"scheduled at {candidate.startAt.strftime('%H:%M')}. "
@@ -358,15 +370,18 @@ class PetTaskScheduler:
         import uuid
 
         if not pet.completeTask(taskId, completedAt):
+            logger.debug("Complete task failed; task=%s not found on pet=%s", taskId, pet.uid)
             return None
 
         task = self._tasks.get(taskId)
         if task is None or not task.isRecurring:
+            logger.debug("Task completed without recurrence follow-up. task=%s", taskId)
             return None
 
         deltas = {"daily": timedelta(days=1), "weekly": timedelta(weeks=1)}
         delta = deltas.get(task.recurrenceRule.lower(), None)
         if delta is None:
+            logger.debug("Recurring task=%s has unsupported rule=%s", taskId, task.recurrenceRule)
             return None
 
         duration = task.endAt - task.startAt
@@ -390,12 +405,15 @@ class PetTaskScheduler:
         pet.tasks.append(new_task)
         self._tasks[new_task.uid] = new_task
         task.nextDueAt = next_due
+        logger.debug("Spawned recurring follow-up task=%s from task=%s", new_task.uid, taskId)
         return new_task
 
     def skipTask(self, taskId: str, reason: str) -> bool:
         """Skips a task with a reason."""
         task = self._tasks.get(taskId)
         if task is None:
+            logger.debug("Skip failed; task=%s not found reason=%s", taskId, reason)
             return False
         task.status = TaskStatus.SKIPPED
+        logger.debug("Task skipped task=%s reason=%s", taskId, reason)
         return True

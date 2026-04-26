@@ -6,9 +6,11 @@ from fastapi import APIRouter, HTTPException
 
 from backend.agents import orchestrator
 from backend.api import schemas, store
+from backend.logging_utils import get_component_logger
 from backend.models import TaskObject, TaskStatus
 
 router = APIRouter()
+logger = get_component_logger("api.routes.tasks")
 
 
 def _to_response(task: TaskObject) -> schemas.TaskResponse:
@@ -34,6 +36,7 @@ def _to_response(task: TaskObject) -> schemas.TaskResponse:
 
 @router.post("", response_model=schemas.OrchestratorResponse, status_code=201)
 def create_task(body: schemas.CreateTaskRequest):
+    logger.debug("POST /tasks raw_text_len=%s", len(body.raw_text))
     task, pipeline_status, clarification_prompts = orchestrator.run(
         raw_text=body.raw_text,
         user_timezone=body.user_timezone,
@@ -48,6 +51,7 @@ def create_task(body: schemas.CreateTaskRequest):
 
 @router.get("", response_model=List[schemas.TaskResponse])
 def list_tasks(status: Optional[str] = None):
+    logger.debug("GET /tasks status_filter=%s", status)
     tasks = store.get_all()
     if status:
         tasks = [t for t in tasks if t.status.value == status]
@@ -56,6 +60,7 @@ def list_tasks(status: Optional[str] = None):
 
 @router.get("/{task_id}", response_model=schemas.TaskResponse)
 def get_task(task_id: str):
+    logger.debug("GET /tasks/%s", task_id)
     task = store.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -64,6 +69,7 @@ def get_task(task_id: str):
 
 @router.patch("/{task_id}", response_model=schemas.TaskResponse)
 def update_task(task_id: str, body: schemas.UpdateTaskRequest):
+    logger.debug("PATCH /tasks/%s", task_id)
     task = store.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -77,12 +83,14 @@ def update_task(task_id: str, body: schemas.UpdateTaskRequest):
 
 @router.delete("/{task_id}", status_code=204)
 def delete_task(task_id: str):
+    logger.debug("DELETE /tasks/%s", task_id)
     if not store.delete(task_id):
         raise HTTPException(status_code=404, detail="Task not found")
 
 
 @router.post("/{task_id}/confirm", response_model=schemas.TaskResponse)
 def confirm_task(task_id: str):
+    logger.debug("POST /tasks/%s/confirm", task_id)
     task = store.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -98,6 +106,7 @@ def confirm_task(task_id: str):
 
 @router.post("/{task_id}/sync", response_model=schemas.SyncResponse)
 def sync_task(task_id: str):
+    logger.debug("POST /tasks/%s/sync", task_id)
     task = store.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")

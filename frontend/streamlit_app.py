@@ -186,7 +186,7 @@ def _load_tasks() -> list[dict[str, Any]]:
     return tasks
 
 
-def _render_task_card(task: dict[str, Any]) -> None:
+def _render_task_card(task: dict[str, Any], key_prefix: str = "tasks") -> None:
     status = task.get("status", "draft")
     priority = task.get("priority", "medium")
     title = task.get("title") or "Untitled task"
@@ -211,7 +211,11 @@ def _render_task_card(task: dict[str, Any]) -> None:
 
     c1, c2, c3 = st.columns(3)
     with c1:
-        if st.button("✓ Confirm", key=f"confirm_{task['id']}", use_container_width=True):
+        if st.button(
+            "✓ Confirm",
+            key=f"{key_prefix}_confirm_{task['id']}",
+            use_container_width=True,
+        ):
             ok, payload = _api_request("POST", f"/tasks/{task['id']}/confirm")
             if ok:
                 st.success("Task confirmed.")
@@ -219,7 +223,11 @@ def _render_task_card(task: dict[str, Any]) -> None:
             else:
                 st.error(f"Confirm failed: {payload}")
     with c2:
-        if st.button("📅 Sync", key=f"sync_{task['id']}", use_container_width=True):
+        if st.button(
+            "📅 Sync",
+            key=f"{key_prefix}_sync_{task['id']}",
+            use_container_width=True,
+        ):
             ok, payload = _api_request("POST", f"/tasks/{task['id']}/sync")
             if ok and payload.get("status") == "synced":
                 st.success("Task synced.")
@@ -229,7 +237,11 @@ def _render_task_card(task: dict[str, Any]) -> None:
             else:
                 st.error(f"Sync failed: {payload}")
     with c3:
-        if st.button("🗑 Delete", key=f"delete_{task['id']}", use_container_width=True):
+        if st.button(
+            "🗑 Delete",
+            key=f"{key_prefix}_delete_{task['id']}",
+            use_container_width=True,
+        ):
             ok, payload = _api_request("DELETE", f"/tasks/{task['id']}")
             if ok:
                 st.success("Task deleted.")
@@ -283,7 +295,7 @@ def _render_tasks_tab(tasks: list[dict[str, Any]]) -> None:
         st.info("No matching tasks.")
         return
     for task in filtered:
-        _render_task_card(task)
+        _render_task_card(task, key_prefix="tasks_tab")
 
 
 def _render_schedule_tab(tasks: list[dict[str, Any]]) -> None:
@@ -293,7 +305,7 @@ def _render_schedule_tab(tasks: list[dict[str, Any]]) -> None:
         st.warning("No scheduled items yet.")
         return
     for task in sorted(dated, key=lambda t: t.get("start_at") or ""):
-        _render_task_card(task)
+        _render_task_card(task, key_prefix="schedule_tab")
 
 
 def _render_chat_tab(default_timezone: str) -> None:

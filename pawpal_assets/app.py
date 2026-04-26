@@ -5,32 +5,39 @@ from pathlib import Path
 
 import streamlit as st
 
+from backend.logging_utils import get_component_logger
 from pawpal_system import (
     Pet, PetTask, PetTaskScheduler,
     PriorityWeights, TaskPriorityFactors, TaskStatus,
 )
+
+logger = get_component_logger("frontend.streamlit")
 
 TASKS_FILE = Path(__file__).parent / "tasks_data.json"
 USERS_FILE = Path(__file__).parent / "users_data.json"
 
 
 def load_tasks() -> list:
+    logger.debug("Loading tasks from %s", TASKS_FILE)
     if TASKS_FILE.exists():
         return json.loads(TASKS_FILE.read_text())
     return []
 
 
 def save_tasks(tasks: list) -> None:
+    logger.debug("Saving %s task(s) to disk.", len(tasks))
     TASKS_FILE.write_text(json.dumps(tasks, indent=2))
 
 
 def load_users() -> list:
+    logger.debug("Loading users from %s", USERS_FILE)
     if USERS_FILE.exists():
         return json.loads(USERS_FILE.read_text())
     return []
 
 
 def save_users(users: list) -> None:
+    logger.debug("Saving %s user(s) to disk.", len(users))
     USERS_FILE.write_text(json.dumps(users, indent=2))
 
 
@@ -214,6 +221,7 @@ st.divider()
 # ── Session state ──────────────────────────────────────────────────────────────
 if "scheduler" not in st.session_state:
     st.session_state.scheduler = PetTaskScheduler()
+    logger.debug("Session scheduler initialized.")
 
 # Load/init persistent users & pets
 if "users_data" not in st.session_state:
@@ -582,6 +590,7 @@ with tab_add:
                 )
                 conflict_warning = scheduler.warnConflict(pet_task)
                 scheduler.createTaskForPet(pet, pet_task)
+                logger.debug("Added task=%s for pet=%s owner=%s", pet_task.uid, pet.uid, owner_name)
                 st.session_state.tasks.append({
                     "uid": pet_task.uid,
                     "title": task_title,

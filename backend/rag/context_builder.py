@@ -7,8 +7,11 @@ from typing import List
 import pytz
 
 from backend.api import store
+from backend.logging_utils import get_component_logger
 from backend.models import TaskStatus
 from backend.rag.temporal_parser import extract_time_range
+
+logger = get_component_logger("rag.context_builder")
 
 
 @dataclass
@@ -24,12 +27,15 @@ def build_context(
     default_window_days: int = 7,
     max_chunks: int = 20,
 ) -> List[ContextChunk]:
+    logger.debug("Building RAG context for question len=%s", len(question))
     start, end = extract_time_range(question, user_timezone, default_window_days)
     chunks: List[ContextChunk] = []
     chunks.extend(_task_chunks(start, end, user_timezone))
     chunks.extend(_calendar_chunks(start, end))
     chunks.extend(_freebusy_chunks(start, end))
-    return _rank(chunks, question, max_chunks)
+    ranked = _rank(chunks, question, max_chunks)
+    logger.debug("RAG context built with %s chunk(s).", len(ranked))
+    return ranked
 
 
 def _task_chunks(start: datetime, end: datetime, tz_name: str) -> List[ContextChunk]:

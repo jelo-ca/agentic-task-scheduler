@@ -16,7 +16,10 @@ from typing import Any, Dict, Literal
 
 from google import genai as _genai
 
-from backend.config import GEMINI_API_KEY
+from backend.config import GEMINI_API_KEY, GEMINI_FALLBACK_MODEL, GEMINI_MODEL
+from backend.logging_utils import get_component_logger
+
+logger = get_component_logger("agent.parser")
 
 # ── Output schema ──────────────────────────────────────────────────────────────
 # Matches Agent 2 (Parser) contract defined in findings.md
@@ -98,13 +101,40 @@ JSON:\
 
 def _call_gemini(prompt: str) -> str:
     if not GEMINI_API_KEY:
+        logger.debug("Gemini parse aborted: missing GEMINI_API_KEY.")
         raise RuntimeError("GEMINI_API_KEY is not set.")
-    client = _genai.Client(api_key=GEMINI_API_KEY)
-    response = client.models.generate_content(
-        model="gemini-2.0-flash",
-        contents=prompt,
-        config=_genai.types.GenerateContentConfig(temperature=0.0),
+    logger.debug(
+        "Calling Gemini parser model=%s with prompt length=%s.",
+        GEMINI_MODEL,
+        len(prompt),
     )
+    client = _genai.Client(api_key=GEMINI_API_KEY)
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=_genai.types.GenerateContentConfig(temperature=0.0),
+        )
+    except Exception as exc:
+        error_text = str(exc).lower()
+        can_retry = (
+            "404" in error_text
+            or "not_found" in error_text
+            or "no longer available" in error_text
+        )
+        if can_retry and GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
+            logger.warning(
+                "Primary model '%s' unavailable; retrying with fallback '%s'.",
+                GEMINI_MODEL,
+                GEMINI_FALLBACK_MODEL,
+            )
+            response = client.models.generate_content(
+                model=GEMINI_FALLBACK_MODEL,
+                contents=prompt,
+                config=_genai.types.GenerateContentConfig(temperature=0.0),
+            )
+        else:
+            raise
     return response.text
 
 
@@ -112,10 +142,12 @@ def _extract_json(raw: str) -> ParsedTask:
     """Pull the first JSON object out of a Gemini response string."""
     match = re.search(r"\{.*\}", raw, re.DOTALL)
     if not match:
+        logger.debug("Parser response missing JSON object; returning empty result.")
         return dict(_EMPTY_RESULT)
     try:
         data = json.loads(match.group())
     except json.JSONDecodeError:
+        logger.debug("Parser response had invalid JSON; returning empty result.")
         return dict(_EMPTY_RESULT)
     # Normalise: ensure all expected fields are present
     result = dict(_EMPTY_RESULT)
@@ -143,6 +175,7 @@ def parse_task(
     dict with keys: title, time_expressions, duration_hint, recurrence_hint,
     priority_hint, description_fragments.
     """
+    logger.debug("[ParserAgent] parse_task started mode=%s raw_text=%r", mode, raw_text)
     if mode == "baseline":
         prompt = _BASELINE_TMPL.format(raw_text=raw_text)
     else:
@@ -151,4 +184,16 @@ def parse_task(
         )
 
     raw_response = _call_gemini(prompt)
-    return _extract_json(raw_response)
+    parsed = _extract_json(raw_response)
+    logger.debug(
+        "[ParserAgent] return parsed=%s",
+        {
+            "title": parsed.get("title"),
+            "time_expressions": parsed.get("time_expressions"),
+            "duration_hint": parsed.get("duration_hint"),
+            "recurrence_hint": parsed.get("recurrence_hint"),
+            "priority_hint": parsed.get("priority_hint"),
+            "description_fragments": parsed.get("description_fragments"),
+        },
+    )
+    return parsed
