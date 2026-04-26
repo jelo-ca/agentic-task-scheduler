@@ -1,0 +1,83 @@
+# Task Plan: Multiagent Personal Scheduler Restructure
+
+## Goal
+Restructure this project into a frontend/backend multiagent personal scheduler that:
+- accepts plain text scheduling input,
+- uses an agent orchestrator to transform input into normalized task objects,
+- displays tasks in a frontend UI,
+- syncs tasks with Google Calendar, and
+- includes a scheduler chatbot that uses RAG grounded in calendar context.
+
+## Scope
+- Architecture and execution plan only (no feature implementation in this phase).
+- Planning artifacts live in `assets/plan`.
+
+## Phases
+| Phase | Name | Status | Output |
+|---|---|---|---|
+| 1 | Baseline and constraints capture | complete | Current-state assumptions and technical boundaries |
+| 2 | Target architecture definition | in_progress | Multiagent architecture, frontend/backend boundaries, data flow |
+| 3 | Agent design and contracts | pending | Orchestrator, parser, normalization, sync, and chatbot contracts |
+| 4 | Data model and API surface | pending | Task schema, calendar sync schema, API endpoints, event contracts |
+| 5 | RAG design for scheduler chatbot | pending | Retrieval pipeline, indexing cadence, prompt/context strategy |
+| 6 | Delivery roadmap and milestones | pending | Iterative implementation plan with test gates |
+| 7 | Risks and mitigations | pending | Failure modes, security, observability, rollback plans |
+
+## Architecture Decisions (Living)
+1. Use strict frontend/backend separation:
+   - Frontend: task visualization, chat UI, authentication/session UX.
+   - Backend: orchestration, parsing, task generation, calendar sync, RAG pipeline.
+2. Treat "task object" as canonical shared contract across all agents and APIs.
+3. Use asynchronous orchestration for task extraction and calendar sync to improve reliability.
+4. Calendar is source of truth for temporal context in chatbot retrieval.
+
+## Proposed System Components
+### Frontend
+- Task dashboard (list/calendar views)
+- Natural-language input composer
+- Scheduler chatbot interface
+- Sync status and conflict resolution UI
+
+### Backend
+- API Gateway (REST initially; optional WebSocket for chat streaming)
+- Agent Orchestrator
+- Text-to-Task Agent pipeline
+  - intent extraction
+  - temporal parsing
+  - task normalization
+  - validation/scoring
+- Google Calendar Sync Service
+- RAG Service for scheduler chatbot
+  - ingestion/indexing
+  - retrieval
+  - answer generation
+
+## Dependencies to Plan For
+- Google Calendar API OAuth + token lifecycle
+- Vector store for RAG index (calendar-derived embeddings)
+- Message queue/background worker for retries and sync jobs
+- Observability stack (request tracing + sync error monitoring)
+
+## Deliverables
+- Detailed architecture blueprint (modules, sequence diagrams, contracts)
+- Data schema definitions
+- API specification draft
+- Milestone-based execution roadmap
+- Risk register + mitigation playbook
+
+## Open Questions
+1. Preferred backend stack (continue Python vs split stack)?
+2. Preferred frontend framework and hosting target?
+3. Expected scale (single-user now, multi-user later)?
+4. Real-time chat response requirements vs polling acceptable?
+5. Calendar conflict policy (overwrite, merge, or ask user)?
+
+## Errors Encountered
+| Error | Attempt | Resolution |
+|---|---|---|
+| None | 0 | N/A |
+
+## Completion Criteria
+- All phases marked `complete`.
+- A clear implementation-ready plan exists for orchestrator, calendar sync, and RAG chatbot.
+- Frontend/backend separation and interfaces are explicitly documented.

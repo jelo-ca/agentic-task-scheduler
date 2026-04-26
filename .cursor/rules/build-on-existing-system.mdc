@@ -1,0 +1,26 @@
+---
+description: Build the project by extending existing pawpal modules
+alwaysApply: true
+---
+
+# Build on Existing Core
+
+- Treat `pawpal_system.py` and `main.py` as the foundation of the project.
+- Extend and refactor the existing architecture instead of replacing it wholesale.
+- Reuse and evolve current classes, methods, and flows wherever practical.
+
+## Allowed Evolution
+
+- You may rename symbols (classes, methods, variables, files) to improve clarity and consistency.
+- You may enhance existing objects with new fields, behaviors, validations, and abstractions.
+- You may introduce new modules only when they integrate with and support the existing core system.
+
+## Prohibited Direction
+
+- Do not rebuild the project from scratch in a disconnected architecture.
+- Do not bypass `pawpal_system.py`/`main.py` by creating an alternative parallel entrypoint/system unless explicitly requested.
+
+## Implementation Expectation
+
+- Keep backward compatibility in mind when changing naming schemes.
+- When making major structural changes, preserve or provide adapters for existing integration points.
