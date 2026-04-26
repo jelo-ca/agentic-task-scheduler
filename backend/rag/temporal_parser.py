@@ -18,6 +18,17 @@ def extract_time_range(
     logger.debug("Extracting time range for question=%r timezone=%s", question, user_timezone)
     tz = pytz.timezone(user_timezone)
     now = datetime.now(tz)
+    q_lower = question.lower()
+
+    # Fast-path common relative-day queries for predictable local windows.
+    if "tomorrow" in q_lower:
+        day_start = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        logger.debug("Relative-day shortcut resolved for 'tomorrow': %s to %s", day_start, day_start + timedelta(days=1))
+        return day_start, day_start + timedelta(days=1)
+    if "today" in q_lower:
+        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        logger.debug("Relative-day shortcut resolved for 'today': %s to %s", day_start, day_start + timedelta(days=1))
+        return day_start, day_start + timedelta(days=1)
 
     try:
         from dateparser.search import search_dates
@@ -27,6 +38,9 @@ def extract_time_range(
             "RETURN_AS_TIMEZONE_AWARE": True,
             "PREFER_DATES_FROM": "future",
             "TO_TIMEZONE": user_timezone,
+            # Anchor relative phrases ("tomorrow", "next week") to the
+            # current local wall-clock time instead of parser defaults.
+            "RELATIVE_BASE": now.replace(tzinfo=None),
         }
         results = search_dates(question, settings=settings) or []
     except Exception:
@@ -38,6 +52,15 @@ def extract_time_range(
         return now, now + timedelta(days=default_window_days)
 
     dates = [dt for _, dt in results]
+
+    # If the question contains explicit relative-day language, keep date-only
+    # candidates aligned to that local date to avoid time-only false positives.
+    if "tomorrow" in q_lower:
+        target_date = (now + timedelta(days=1)).date()
+        dates = [dt for dt in dates if dt.astimezone(tz).date() == target_date] or dates
+    elif "today" in q_lower:
+        target_date = now.date()
+        dates = [dt for dt in dates if dt.astimezone(tz).date() == target_date] or dates
     earliest = min(dates)
     latest = max(dates)
 
