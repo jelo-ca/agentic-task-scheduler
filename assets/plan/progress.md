@@ -123,3 +123,38 @@ Lock open questions and define full agent contract specs for all 7 agents.
 - Phase 5: RAG pipeline detail (fetch-and-inject vs ChromaDB threshold decision)
 - Phase 6: Milestone roadmap
 - Phase 7: Risk register
+
+## Session: 2026-04-25 (Phase 4 — API Surface)
+
+### Objective
+Implement FastAPI REST API surface for Streamlit ↔ backend communication.
+
+### Actions Completed
+1. Added `fastapi>=0.115`, `uvicorn[standard]>=0.30`, `pydantic>=2.0`, `httpx>=0.27` to `requirements.txt` and installed.
+2. Created `backend/api/__init__.py` and `backend/api/routes/__init__.py`.
+3. Created `backend/api/schemas.py` — Pydantic request/response models for all endpoints. Default timezone set to `America/Los_Angeles`.
+4. Created `backend/api/store.py` — in-memory `Dict[str, TaskObject]` store (single-user, replaced by persistence in Phase 6).
+5. Created `backend/api/routes/tasks.py` — 7 task endpoints (see findings.md).
+6. Created `backend/api/routes/calendar.py` — `GET /calendar/freebusy` stub.
+7. Created `backend/api/routes/chat.py` — `POST /chat` stub.
+8. Created `backend/api/app.py` — FastAPI app with CORS middleware and all routers mounted.
+9. Smoke-tested all routes via `TestClient`: 200/201/204/409/404 all correct.
+
+### Artifacts Created
+- `backend/api/__init__.py`
+- `backend/api/schemas.py`
+- `backend/api/store.py`
+- `backend/api/app.py`
+- `backend/api/routes/__init__.py`
+- `backend/api/routes/tasks.py`
+- `backend/api/routes/calendar.py`
+- `backend/api/routes/chat.py`
+
+### Current Status
+- Phase 4 fully complete (schema + API surface).
+- Phases 5–7 pending.
+
+### Next Immediate Steps
+- Phase 5: RAG pipeline design (fetch-and-inject vs ChromaDB, indexing cadence, prompt strategy).
+- Phase 6: Milestone roadmap with test gates.
+- Phase 7: Risk register + mitigations.

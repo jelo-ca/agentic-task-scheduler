@@ -331,3 +331,50 @@ Only two fields are strictly required:
 ### Fields to Drop from TaskObject (redundant with Calendar)
 
 - No fields need to be dropped — Calendar `created`/`updated` supplement ours but we keep our own for pre-sync state tracking.
+
+---
+
+## Phase 4: REST API Surface
+
+### Endpoint Inventory
+
+| Method | Path | Status | Description |
+| --- | --- | --- | --- |
+| GET | `/health` | 200 | Liveness check |
+| POST | `/tasks` | 201 | Submit raw text → Orchestrator → TaskObject (stub) |
+| GET | `/tasks` | 200 | List all tasks; optional `?status=` filter |
+| GET | `/tasks/{id}` | 200/404 | Fetch single task |
+| PATCH | `/tasks/{id}` | 200/404 | Update title, description, or clarification responses |
+| DELETE | `/tasks/{id}` | 204/404 | Remove task from store |
+| POST | `/tasks/{id}/confirm` | 200/404/409 | Transition draft → confirmed |
+| POST | `/tasks/{id}/sync` | 200/404/409 | Sync confirmed task to Google Calendar (stub) |
+| GET | `/calendar/freebusy` | 200 | Query free/busy windows; `?start=&end=` RFC3339 (stub) |
+| POST | `/chat` | 200 | RAG chatbot query (stub) |
+
+### Key Design Decisions
+
+- **In-memory store** (`backend/api/store.py`): simple `Dict[str, TaskObject]`; replaced with persistence in Phase 6.
+- **Default timezone**: `America/Los_Angeles` on all request schemas.
+- **Stub pattern**: agent-wired endpoints return valid schema with `pipeline_status="draft"` or `status="error"` until Phase 5 wires real agents.
+- **CORS**: `allow_origins=["*"]` — acceptable for local Streamlit only.
+- **Interactive docs**: available at `/docs` (Swagger UI) and `/redoc` via FastAPI defaults.
+
+### File Layout
+
+```
+backend/api/
+  __init__.py
+  app.py          — FastAPI app, CORS, router mounts
+  schemas.py      — Pydantic request/response models
+  store.py        — in-memory TaskObject store
+  routes/
+    __init__.py
+    tasks.py      — 7 task endpoints + _to_response helper
+    calendar.py   — GET /calendar/freebusy
+    chat.py       — POST /chat
+```
+
+### Smoke Test Results (2026-04-25)
+
+All 10 route behaviors verified via `fastapi.testclient.TestClient`:
+- health 200, create 201, list count correct, get 200, confirm 200, double-confirm 409, freebusy 200, chat 200, delete 204, get-after-delete 404.
