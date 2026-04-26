@@ -6,7 +6,7 @@ here and handled in later phases. This module covers the AI extraction path.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import List, Literal, Tuple
 
 import dateparser
@@ -25,17 +25,143 @@ _PRIORITY_MAP = {
     "high": TaskPriority.HIGH,
 }
 
+# dateparser often returns None for English phrases like "next Friday" / "next week Friday"
+# (see dateparser 1.4). Resolve those explicitly; Python weekday(): Monday=0 .. Sunday=6.
+_WEEKDAY_WORD_TO_INDEX = {
+    "monday": 0,
+    "mon": 0,
+    "tuesday": 1,
+    "tue": 1,
+    "tues": 1,
+    "wednesday": 2,
+    "wed": 2,
+    "thursday": 3,
+    "thu": 3,
+    "thur": 3,
+    "thurs": 3,
+    "friday": 4,
+    "fri": 4,
+    "saturday": 5,
+    "sat": 5,
+    "sunday": 6,
+    "sun": 6,
+}
+
+_WEEKDAY_NAME_RE = (
+    r"(monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|"
+    r"friday|fri|saturday|sat|sunday|sun)"
+)
+
+
+def _first_weekday_on_or_after(d: date, weekday: int) -> date:
+    delta = (weekday - d.weekday()) % 7
+    return d + timedelta(days=delta)
+
+
+def _parse_clock_on_date(expr: str, day: date, tz: pytz.BaseTzInfo) -> datetime:
+    """Attach a wall time from *expr* to *day* in *tz* (default noon if no clock found)."""
+    low = expr.lower()
+    hour, minute = 12, 0
+    matched_clock = False
+
+    if re.search(r"\bnoon\b", low):
+        hour, minute = 12, 0
+        matched_clock = True
+    elif re.search(r"\bmidnight\b", low):
+        hour, minute = 0, 0
+        matched_clock = True
+    else:
+        m = re.search(
+            r"\b(?:at|@)\s*(\d{1,2})(?::(\d{2}))?(?:\s*(am|pm))?\b",
+            low,
+        )
+        if m:
+            matched_clock = True
+            h = int(m.group(1))
+            minute = int(m.group(2) or 0)
+            mer = (m.group(3) or "").lower()
+            if mer == "pm" and h != 12:
+                h += 12
+            elif mer == "am" and h == 12:
+                h = 0
+            elif not mer:
+                if h == 12:
+                    pass
+                elif 1 <= h <= 7:
+                    h += 12
+            hour = h
+
+    if not matched_clock:
+        hour, minute = 12, 0
+
+    naive = datetime.combine(day, time(hour, minute, 0))
+    return tz.localize(naive, is_dst=None)
+
+
+def _resolve_next_weekday_language(expr: str, tz: pytz.BaseTzInfo) -> datetime | None:
+    """Handle 'next week Friday', 'next Friday', 'this Friday' when dateparser fails."""
+    text = expr.strip()
+    if not text:
+        return None
+    low = text.lower()
+    today = datetime.now(tz).date()
+
+    m_next_week = re.search(rf"\bnext\s+week\s+{_WEEKDAY_NAME_RE}\b", low)
+    if m_next_week:
+        wd = _WEEKDAY_WORD_TO_INDEX[m_next_week.group(1)]
+        first = _first_weekday_on_or_after(today, wd)
+        target_day = first + timedelta(days=7)
+        dt = _parse_clock_on_date(expr, target_day, tz)
+        logger.debug(
+            "[OrchestratorAgent] next-week weekday resolved expr=%r -> %s",
+            expr,
+            dt.isoformat(),
+        )
+        return dt
+
+    m_next = re.search(rf"\bnext\s+{_WEEKDAY_NAME_RE}\b", low)
+    if m_next:
+        wd = _WEEKDAY_WORD_TO_INDEX[m_next.group(1)]
+        first = _first_weekday_on_or_after(today, wd)
+        if first == today:
+            first = first + timedelta(days=7)
+        dt = _parse_clock_on_date(expr, first, tz)
+        logger.debug(
+            "[OrchestratorAgent] next weekday resolved expr=%r -> %s",
+            expr,
+            dt.isoformat(),
+        )
+        return dt
+
+    m_this = re.search(rf"\bthis\s+{_WEEKDAY_NAME_RE}\b", low)
+    if m_this:
+        wd = _WEEKDAY_WORD_TO_INDEX[m_this.group(1)]
+        target_day = _first_weekday_on_or_after(today, wd)
+        dt = _parse_clock_on_date(expr, target_day, tz)
+        logger.debug(
+            "[OrchestratorAgent] this-week weekday resolved expr=%r -> %s",
+            expr,
+            dt.isoformat(),
+        )
+        return dt
+
+    return None
+
 
 def _resolve_datetime(expr: str, tz: pytz.BaseTzInfo) -> datetime | None:
-    dt = dateparser.parse(
-        expr,
-        settings={
-            "PREFER_DATES_FROM": "future",
-            "RETURN_AS_TIMEZONE_AWARE": True,
-            "TIMEZONE": str(tz),
-        },
-    )
-    return dt
+    parsed = _resolve_next_weekday_language(expr, tz)
+    if parsed is not None:
+        return parsed
+
+    now = datetime.now(tz)
+    settings = {
+        "PREFER_DATES_FROM": "future",
+        "RETURN_AS_TIMEZONE_AWARE": True,
+        "TIMEZONE": str(tz),
+        "TO_TIMEZONE": str(tz),
+        "RELATIVE_BASE": now.replace(tzinfo=None),
+    }
+    return dateparser.parse(expr.strip(), settings=settings)
 
 
 def _looks_like_time_only(text: str) -> bool:
