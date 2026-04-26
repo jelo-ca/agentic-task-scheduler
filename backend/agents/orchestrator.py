@@ -5,7 +5,8 @@ here and handled in later phases. This module covers the AI extraction path.
 """
 from __future__ import annotations
 
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 from typing import List, Literal, Tuple
 
 import dateparser
@@ -37,6 +38,60 @@ def _resolve_datetime(expr: str, tz: pytz.BaseTzInfo) -> datetime | None:
     return dt
 
 
+def _looks_like_time_only(text: str) -> bool:
+    """Heuristic for fragments like '8pm', '14:30', 'noon', 'midnight'."""
+    t = text.strip().lower()
+    if not t:
+        return False
+    if t in {"noon", "midnight"}:
+        return True
+    if re.search(r"\b\d{1,2}(:\d{2})?\s*(am|pm)\b", t):
+        return True
+    if re.search(r"\b\d{1,2}:\d{2}\b", t):
+        return True
+    return False
+
+
+def _split_time_range(expr: str) -> tuple[str, str] | None:
+    """Split common range forms: 'from X to Y', 'X to Y', 'X - Y'."""
+    text = expr.strip()
+    if not text:
+        return None
+
+    patterns = [
+        r"^\s*from\s+(.+?)\s+to\s+(.+?)\s*$",
+        r"^\s*(.+?)\s+to\s+(.+?)\s*$",
+        r"^\s*(.+?)\s*-\s*(.+?)\s*$",
+    ]
+    for pattern in patterns:
+        match = re.match(pattern, text, flags=re.IGNORECASE)
+        if match:
+            left = match.group(1).strip(" ,.;")
+            right = match.group(2).strip(" ,.;")
+            if left and right:
+                return left, right
+    return None
+
+
+def _resolve_range(expr: str, tz: pytz.BaseTzInfo) -> tuple[datetime | None, datetime | None]:
+    """Resolve a range expression into start/end datetimes when possible."""
+    split = _split_time_range(expr)
+    if not split:
+        return None, None
+
+    left, right = split
+    start_at = _resolve_datetime(left, tz)
+    if start_at is None:
+        return None, None
+
+    # If right side is only a time, anchor it to the left-side date context.
+    end_at = _resolve_datetime(right, tz)
+    if end_at is None:
+        # Fallback: explicit same-day anchoring from parsed start datetime.
+        end_at = _resolve_datetime(f"{start_at.strftime('%Y-%m-%d')} {right}", tz)
+    return start_at, end_at
+
+
 def _confidence(parsed: dict) -> float:
     """Heuristic confidence score matching Agent 5 (Validation) contract."""
     score = 0.0
@@ -50,6 +105,26 @@ def _confidence(parsed: dict) -> float:
     if parsed.get("priority_hint"):
         score += 0.2
     return round(min(score, 1.0), 2)
+
+
+def _duration_from_hint(duration_hint: str | None) -> timedelta | None:
+    """Parse common duration strings like '1 hour', '30 minutes', '2h'."""
+    if not duration_hint:
+        return None
+
+    text = duration_hint.strip().lower()
+    match = re.search(
+        r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>hours?|hrs?|h|minutes?|mins?|m)",
+        text,
+    )
+    if not match:
+        return None
+
+    value = float(match.group("value"))
+    unit = match.group("unit")
+    if unit.startswith("h"):
+        return timedelta(hours=value)
+    return timedelta(minutes=value)
 
 
 def _clarifications(parsed: dict, task: TaskObject) -> List[str]:
@@ -107,9 +182,20 @@ def run(
 
     for expr in time_exprs:
         if start_at is None:
-            start_at = _resolve_datetime(expr, tz)
+            range_start, range_end = _resolve_range(expr, tz)
+            if range_start is not None:
+                start_at = range_start
+                end_at = range_end
+            else:
+                start_at = _resolve_datetime(expr, tz)
         elif end_at is None:
-            end_at = _resolve_datetime(expr, tz)
+            # Prefer duration_hint-based end times over parsing additional
+            # expressions into end_at.
+            continue
+    if start_at is not None and end_at is None:
+        hinted_duration = _duration_from_hint(parsed.get("duration_hint"))
+        if hinted_duration is not None:
+            end_at = start_at + hinted_duration
     logger.debug(
         "[OrchestratorAgent] temporal resolution expressions=%s start_at=%s end_at=%s",
         len(time_exprs),

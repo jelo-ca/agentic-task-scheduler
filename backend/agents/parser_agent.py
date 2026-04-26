@@ -1,7 +1,7 @@
 """Text-to-task parser agent with two prompt modes.
 
 baseline  — zero-shot: minimal instruction, no examples.
-fewshot   — few-shot: 5 hand-crafted examples that specialise the model on
+fewshot   — few-shot: 6 hand-crafted examples that specialise the model on
             scheduling jargon (EOD/COB/ASAP), implicit durations from event
             type, and priority inference from urgency language.
 
@@ -76,6 +76,9 @@ JSON: {"title": "Coffee chat with Sarah", "time_expressions": ["next Thursday ar
 
 Text: "Call the client ASAP, they're waiting on a decision"
 JSON: {"title": "Client call", "time_expressions": ["ASAP"], "duration_hint": "15 minutes", "recurrence_hint": null, "priority_hint": "high", "description_fragments": ["client waiting on decision"]}
+
+Text: "Deep work from 2pm to 3pm tomorrow; backup slot 1-1:30pm if needed"
+JSON: {"title": "Deep work", "time_expressions": ["tomorrow from 2pm to 3pm", "1-1:30pm"], "duration_hint": "1 hour", "recurrence_hint": null, "priority_hint": "medium", "description_fragments": ["backup slot if needed"]}
 """
 
 _FEWSHOT_TMPL = """\
@@ -167,7 +170,7 @@ def parse_task(
         The user's plain-text scheduling input.
     mode:
         ``"baseline"`` — zero-shot prompt (no examples).
-        ``"fewshot"``  — prompt pre-seeded with 5 scheduling-domain examples
+        ``"fewshot"``  — prompt pre-seeded with 6 scheduling-domain examples
                          that specialise priority, duration, and jargon handling.
 
     Returns
