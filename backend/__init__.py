@@ -1,4 +1,4 @@
-from .pawpal_system import (
+from .scheduler_core import (
     AnimalProfile,
     ConflictResult,
     Pet,

@@ -241,3 +241,93 @@ retrieved_context: list[str]   # injected by retrieval pipeline
 - Added `frontend/` package and moved CLI/presentation flow into `frontend/cli.py`.
 - Simplified `main.py` into a thin entrypoint that runs frontend CLI (`run_cli_demo`).
 - Verified the CLI entrypoint still runs successfully with `python main.py`.
+
+---
+
+## Phase 4: Google Calendar API Schema Analysis
+
+### Minimum Required Fields for `events.insert`
+
+Only two fields are strictly required:
+
+- `start` → `{ dateTime: RFC3339, timeZone: IANA }` (or `date: yyyy-mm-dd` for all-day)
+- `end` → same structure
+
+### Practically Necessary Fields (not required but needed for quality events)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `summary` | string | Event title — maps from our `title` |
+| `description` | string | Supports HTML |
+| `recurrence[]` | list[string] | iCal RRULE strings (e.g. `"RRULE:FREQ=WEEKLY"`) |
+| `reminders` | object | `useDefault: true` or `overrides[]` with `method`+`minutes` |
+| `id` | string | Base32hex, 5–1024 chars; set ourselves for idempotency |
+| `extendedProperties.private` | dict | Store our internal fields here (see mapping below) |
+
+### Field Mapping: TaskObject → Google Calendar Event
+
+| TaskObject field | Calendar field | Notes |
+| --- | --- | --- |
+| `id` | `extendedProperties.private.task_id` + calendar `id` | Derive calendar `id` from our UUID (base32hex-stripped) |
+| `title` | `summary` | Direct map |
+| `description` | `description` | Direct map |
+| `start_at` (ISO 8601) | `start.dateTime` (RFC3339) | Formats compatible; ensure offset present |
+| `end_at` (ISO 8601) | `end.dateTime` (RFC3339) | Same |
+| `timezone` | `start.timeZone` + `end.timeZone` | IANA string — same format |
+| `recurrence_rule` | `recurrence[0]` | Wrap as `"RRULE:<rule>"` string |
+| `priority` | `extendedProperties.private.priority` | No native Calendar equivalent |
+| `tags` | `extendedProperties.private.tags` | JSON-serialized list |
+| `source_text` | `extendedProperties.private.source_text` | Raw user input |
+| `confidence` | `extendedProperties.private.confidence` | Float as string |
+| `status` | `extendedProperties.private.status` | Internal lifecycle state |
+| `calendar_event_id` | `id` (returned by API) | Stored back on TaskObject after sync |
+| `created_at` | `created` (read-only from API) | Use API value on sync |
+| `updated_at` | `updated` (read-only from API) | Use API value on sync |
+
+### Idempotency Strategy
+
+- Derive Calendar `id` from our UUID: strip hyphens → lowercase base32hex-compatible string (UUIDs use hex chars only — valid subset of base32hex).
+- Before insert: attempt `events.get(calendarId, eventId)` — if 200 → patch; if 404 → insert.
+- Avoids duplicate creation on retry without needing a separate lookup field.
+
+### Freebusy Query (Conflict Detection)
+
+**Endpoint:** `POST /calendar/v3/freeBusy`
+
+**Required request fields:**
+
+```json
+{
+  "timeMin": "<RFC3339>",
+  "timeMax": "<RFC3339>",
+  "items": [{ "id": "primary" }]
+}
+```
+
+**Response structure:**
+
+```json
+{
+  "calendars": {
+    "primary": {
+      "busy": [
+        { "start": "<RFC3339>", "end": "<RFC3339>" }
+      ]
+    }
+  }
+}
+```
+
+**Usage:** before inserting, query freebusy for task's `[start_at, end_at]` window. If `busy[]` non-empty → surface conflict to user.
+
+### Key Constraints Noted
+
+- `extendedProperties.private` keys are per-calendar (not shared with attendees) — correct for single-user.
+- `recurrence[]` entries must be valid RFC5545 RRULE/EXRULE/RDATE/EXDATE strings.
+- `id` field: if set by us, must be 5–1024 chars, base32hex (`[0-9a-v]`). UUID hex (0-9a-f) is a valid subset.
+- Max 5 reminder overrides per event.
+- `updated` timestamp does NOT change when reminders change — don't rely on it as a sync signal for reminder edits.
+
+### Fields to Drop from TaskObject (redundant with Calendar)
+
+- No fields need to be dropped — Calendar `created`/`updated` supplement ours but we keep our own for pre-sync state tracking.

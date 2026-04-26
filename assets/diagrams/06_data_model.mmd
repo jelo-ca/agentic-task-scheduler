@@ -1,0 +1,61 @@
+erDiagram
+
+    USER {
+        string uid PK
+        string name
+        string timezone "IANA e.g. America/New_York"
+    }
+
+    TASK {
+        string id PK "UUID"
+        string user_id FK
+        string title
+        string description
+        datetime start_at "RFC3339, tz-aware"
+        datetime end_at "RFC3339, tz-aware"
+        string timezone "IANA"
+        string recurrence_rule "iCal RRULE or null"
+        string priority "low | medium | high"
+        string source_text "raw user input"
+        float confidence "0.0–1.0; null until validated"
+        string status "draft | confirmed | synced | error"
+        string calendar_event_id FK "null until synced"
+        datetime created_at
+        datetime updated_at
+    }
+
+    TAG {
+        int id PK
+        string task_id FK
+        string value
+    }
+
+    CLARIFICATION_PROMPT {
+        int id PK
+        string task_id FK
+        string text
+    }
+
+    CALENDAR_EVENT {
+        string id PK "base32hex; derived from TASK.id"
+        string summary "= TASK.title"
+        string description "= TASK.description"
+        datetime start_datetime "RFC3339"
+        datetime end_datetime "RFC3339"
+        string timezone "IANA"
+        string recurrence "iCal RRULE string or null"
+        json extended_properties_private "task_id, priority, tags, source_text, confidence, status"
+    }
+
+    RAG_CHUNK {
+        int id PK
+        string calendar_event_id FK
+        string content "plain-text serialisation of event"
+        datetime indexed_at
+    }
+
+    USER           ||--o{ TASK               : "creates"
+    TASK           ||--o| CALENDAR_EVENT     : "syncs to"
+    TASK           ||--o{ TAG                : "tagged with"
+    TASK           ||--o{ CLARIFICATION_PROMPT : "generates"
+    CALENDAR_EVENT ||--o{ RAG_CHUNK          : "indexed as"

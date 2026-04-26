@@ -31,6 +31,30 @@ Initialize planning workflow for restructuring into a frontend/backend multiagen
 ### Blockers
 - None at planning initialization stage.
 
+## Session: 2026-04-25 (Phase 4 — TaskObject Schema + Rename)
+
+### Objective
+Define canonical `TaskObject` Python dataclass and rename `pawpal_system.py` to a project-relevant name.
+
+### Actions Completed
+1. Analyzed Google Calendar Events API schema + freebusy query schema (saved to `findings.md`).
+2. Produced full field mapping: `TaskObject` → Calendar event fields.
+3. Determined idempotency strategy: derive Calendar `id` from UUID hex (valid base32hex subset).
+4. Renamed `backend/pawpal_system.py` → `backend/scheduler_core.py`.
+5. Updated `backend/__init__.py` and root `pawpal_system.py` shim to import from `backend.scheduler_core`.
+6. Created `backend/models.py` with `TaskObject`, `TaskStatus`, `TaskPriority` dataclasses.
+7. Ran tests: 75/76 pass; 1 pre-existing failure unrelated to these changes.
+
+### Artifacts Created/Modified
+- `backend/models.py` (new)
+- `backend/scheduler_core.py` (renamed from `pawpal_system.py`)
+- `backend/__init__.py` (import path updated)
+- `pawpal_system.py` root shim (import path updated)
+
+### Current Status
+- Phase 4 task schema: complete.
+- Remaining Phase 4 work: API surface (REST endpoints for Streamlit ↔ backend).
+
 ## Session: 2026-04-25 (Folder Isolation Refactor)
 
 ### Objective
