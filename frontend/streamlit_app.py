@@ -153,6 +153,10 @@ def _api_request(method: str, path: str, **kwargs: Any) -> tuple[bool, Any]:
                 return False, payload.get("detail", payload)
             except Exception:
                 return False, response.text
+        if response.status_code == 204:
+            return True, {}
+        if not response.content:
+            return True, {}
         if response.headers.get("content-type", "").startswith("application/json"):
             return True, response.json()
         return True, {}
