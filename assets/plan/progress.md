@@ -70,3 +70,32 @@ Record model-provider decision for AI agents in the planning artifacts.
 
 ### Current Status
 - AI model provider requirement is now explicit in planning docs.
+
+## Session: 2026-04-25 (Phase 3 — Agent Contracts)
+
+### Objective
+Lock open questions and define full agent contract specs for all 7 agents.
+
+### Decisions Locked
+1. Backend: full Python only
+2. Frontend: Streamlit, local hosting
+3. Scale: single-user
+4. Chat model: event-based (Streamlit callbacks)
+5. Conflict policy: detect → prompt user; future phase adds suggestion engine
+
+### Actions Completed
+1. Recorded all 5 open question answers in `task_plan.md`.
+2. Wrote full agent contracts for all 7 agents in `findings.md`:
+   - Orchestrator, Parser, Temporal, Normalization, Validation, Calendar Sync, RAG Chat
+   - Each contract includes: role, input/output schema, Gemini usage, key logic notes
+3. Marked Phase 3 complete in `task_plan.md`.
+
+### Current Status
+- Phases 1–3 complete.
+- Phases 4–7 pending.
+
+### Next Immediate Steps
+- Phase 4: Task schema finalization + API surface (REST endpoints for Streamlit ↔ backend)
+- Phase 5: RAG pipeline detail (fetch-and-inject vs ChromaDB threshold decision)
+- Phase 6: Milestone roadmap
+- Phase 7: Risk register

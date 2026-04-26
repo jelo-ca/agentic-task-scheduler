@@ -1,0 +1,19 @@
+flowchart TD
+    Start((Start))
+    Check{{"Event already synced?"}}
+    Freebusy["Query Google Calendar freebusy"]
+    Conflict{{"Conflict detected?"}}
+    Prompt["Prompt User: skip / reschedule / force"]
+    Create["Create or Update Calendar Event"]
+    Done((Synced))
+    Abort((Skipped))
+
+    Start --> Check
+    Check -->|"yes"| Create
+    Check -->|"no"| Freebusy
+    Freebusy --> Conflict
+    Conflict -->|"no"| Create
+    Conflict -->|"yes"| Prompt
+    Prompt -->|"force or reschedule"| Create
+    Prompt -->|"skip"| Abort
+    Create --> Done

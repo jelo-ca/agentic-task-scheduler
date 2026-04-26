@@ -1,0 +1,23 @@
+graph TD
+    User(["Actor: User"])
+
+    subgraph Frontend ["Streamlit Frontend"]
+        UI["Task Dashboard + Chat UI"]
+    end
+
+    subgraph Backend ["Python Backend"]
+        Orchestrator["Orchestrator"]
+        Pipeline["Text-to-Task Pipeline"]
+        Sync["Calendar Sync Agent"]
+        Chat["RAG Chat Agent"]
+    end
+
+    GCal[("Google Calendar")]
+
+    User <-->|"input / feedback"| UI
+    UI <-->|"tasks + chat"| Orchestrator
+    Orchestrator <-->|"parse + normalize"| Pipeline
+    Orchestrator -->|"confirmed task"| Sync
+    Orchestrator <-->|"question / answer"| Chat
+    Sync <--> GCal
+    Chat -->|"fetch context"| GCal

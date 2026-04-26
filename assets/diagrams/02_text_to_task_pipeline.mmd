@@ -1,0 +1,18 @@
+flowchart TD
+    Input((Start))
+    Parser["Parser Agent"]
+    Temporal["Temporal Agent"]
+    Normalize["Normalization Agent"]
+    Validate{{"confidence >= 0.75?"}}
+    Draft(["TaskObject: draft"])
+    Clarify["Return clarification prompts to UI"]
+    End((End))
+
+    Input -->|"raw text"| Parser
+    Parser --> Temporal
+    Temporal --> Normalize
+    Normalize --> Validate
+    Validate -->|"yes"| Draft
+    Validate -->|"no"| Clarify
+    Clarify -->|"user responds"| Input
+    Draft --> End

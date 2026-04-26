@@ -1,0 +1,27 @@
+flowchart LR
+    S((Start))
+    Draft["Draft"]
+    NC["Needs Clarification"]
+    Confirmed["Confirmed"]
+    Error["Error"]
+    Synced((Synced))
+    Skipped((Skipped))
+
+    ConfQ{{"Confidence >= 0.75?"}}
+    ConflictQ{{"Conflict Detected?"}}
+    UserChoiceQ{{"User Choice?"}}
+    SyncQ{{"Sync Succeeded?"}}
+
+    S --> Draft
+    Draft --> ConfQ
+    ConfQ -->|"yes"| Confirmed
+    ConfQ -->|"no"| NC
+    NC -->|"user clarifies"| Draft
+    Confirmed --> ConflictQ
+    ConflictQ -->|"no"| SyncQ
+    ConflictQ -->|"yes"| UserChoiceQ
+    UserChoiceQ -->|"resolve"| Confirmed
+    UserChoiceQ -->|"skip"| Skipped
+    SyncQ -->|"yes"| Synced
+    SyncQ -->|"no"| Error
+    Error -->|"retry"| Confirmed

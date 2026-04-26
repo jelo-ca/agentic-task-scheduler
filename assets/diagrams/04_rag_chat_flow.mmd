@@ -1,0 +1,11 @@
+flowchart TD
+    Start((Start))
+    Fetch["Fetch Calendar Context"]
+    Inject["Build Grounded Prompt"]
+    Gemini["Gemini LLM"]
+    End((End))
+
+    Start -->|"user question"| Fetch
+    Fetch -->|"upcoming events + freebusy"| Inject
+    Inject --> Gemini
+    Gemini -->|"grounded answer"| End

@@ -17,7 +17,7 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 |---|---|---|---|
 | 1 | Baseline and constraints capture | complete | Current-state assumptions and technical boundaries |
 | 2 | Target architecture definition | complete | Multiagent architecture, frontend/backend boundaries, data flow |
-| 3 | Agent design and contracts | pending | Orchestrator, parser, normalization, sync, and chatbot contracts |
+| 3 | Agent design and contracts | complete | Orchestrator, parser, normalization, sync, and chatbot contracts |
 | 4 | Data model and API surface | pending | Task schema, calendar sync schema, API endpoints, event contracts |
 | 5 | RAG design for scheduler chatbot | pending | Retrieval pipeline, indexing cadence, prompt/context strategy |
 | 6 | Delivery roadmap and milestones | pending | Iterative implementation plan with test gates |
@@ -70,11 +70,11 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 - Risk register + mitigation playbook
 
 ## Open Questions
-1. Preferred backend stack (continue Python vs split stack)?
-2. Preferred frontend framework and hosting target?
-3. Expected scale (single-user now, multi-user later)?
-4. Real-time chat response requirements vs polling acceptable?
-5. Calendar conflict policy (overwrite, merge, or ask user)?
+~~1. Preferred backend stack (continue Python vs split stack)?~~ → Full Python.
+~~2. Preferred frontend framework and hosting target?~~ → Streamlit, local.
+~~3. Expected scale (single-user now, multi-user later)?~~ → Single-user only.
+~~4. Real-time chat response requirements vs polling acceptable?~~ → Event-based (Streamlit model).
+~~5. Calendar conflict policy (overwrite, merge, or ask user)?~~ → Prompt user; future: analyze + suggest resolution.
 
 ## Errors Encountered
 | Error | Attempt | Resolution |
