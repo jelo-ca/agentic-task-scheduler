@@ -16,7 +16,7 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 | Phase | Name | Status | Output |
 |---|---|---|---|
 | 1 | Baseline and constraints capture | complete | Current-state assumptions and technical boundaries |
-| 2 | Target architecture definition | in_progress | Multiagent architecture, frontend/backend boundaries, data flow |
+| 2 | Target architecture definition | complete | Multiagent architecture, frontend/backend boundaries, data flow |
 | 3 | Agent design and contracts | pending | Orchestrator, parser, normalization, sync, and chatbot contracts |
 | 4 | Data model and API surface | pending | Task schema, calendar sync schema, API endpoints, event contracts |
 | 5 | RAG design for scheduler chatbot | pending | Retrieval pipeline, indexing cadence, prompt/context strategy |
@@ -30,6 +30,10 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 2. Treat "task object" as canonical shared contract across all agents and APIs.
 3. Use asynchronous orchestration for task extraction and calendar sync to improve reliability.
 4. Calendar is source of truth for temporal context in chatbot retrieval.
+5. Keep a compatibility shim at repo root so existing imports continue to work while moving backend code into `backend/`.
+6. Use a Gemini API key for both AI agents:
+   - Orchestrator agent calls Gemini for plain-text-to-task transformation.
+   - Scheduler chatbot agent calls Gemini for RAG-grounded response generation.
 
 ## Proposed System Components
 ### Frontend
@@ -75,7 +79,7 @@ Restructure this project into a frontend/backend multiagent personal scheduler t
 ## Errors Encountered
 | Error | Attempt | Resolution |
 |---|---|---|
-| None | 0 | N/A |
+| Catchup script path not found (`...\\.claude\\skills\\...`) | 1 | Used plugin-cache script path `...\\.claude\\plugins\\cache\\planning-with-files\\...\\session-catchup.py` |
 
 ## Completion Criteria
 - All phases marked `complete`.

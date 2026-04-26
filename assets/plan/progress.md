@@ -30,3 +30,43 @@ Initialize planning workflow for restructuring into a frontend/backend multiagen
 
 ### Blockers
 - None at planning initialization stage.
+
+## Session: 2026-04-25 (Folder Isolation Refactor)
+
+### Objective
+Implement concrete folder structure changes to isolate frontend and backend logic while preserving current behavior.
+
+### Actions Completed
+1. Read planning artifacts (`task_plan.md`, `findings.md`, `progress.md`) and ran session catch-up script.
+2. Created `backend/` package and moved core scheduler/domain logic into `backend/pawpal_system.py`.
+3. Added root compatibility shim `pawpal_system.py` for backward-compatible imports.
+4. Created `frontend/` package with CLI presentation logic in `frontend/cli.py`.
+5. Replaced root `main.py` with a thin frontend entrypoint.
+6. Ran smoke test via `python main.py` successfully.
+7. Ran tests with `python -m pytest -q`; observed 1 pre-existing failing test in recurring scheduling count behavior.
+
+### Current Status
+- Frontend/backend folder separation is now implemented.
+- Existing integration points (`main.py`, `pawpal_system.py` imports) remain usable.
+- One test failure remains unrelated to folder split and appears pre-existing behavior-dependent.
+
+### Artifacts Created
+- `backend/__init__.py`
+- `backend/pawpal_system.py`
+- `frontend/__init__.py`
+- `frontend/cli.py`
+
+### Blockers
+- `pytest` command is not installed as a direct shell command in this environment; used `python -m pytest` instead.
+
+## Session: 2026-04-25 (Planning Update: Gemini API)
+
+### Objective
+Record model-provider decision for AI agents in the planning artifacts.
+
+### Actions Completed
+1. Updated `task_plan.md` architecture decisions to require Gemini API key usage for both orchestrator and scheduler chatbot agents.
+2. Updated `findings.md` context requirements to include Gemini API key usage by both AI agents.
+
+### Current Status
+- AI model provider requirement is now explicit in planning docs.

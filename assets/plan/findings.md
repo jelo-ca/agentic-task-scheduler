@@ -9,6 +9,7 @@
   - Tasks must sync to Google Calendar.
   - Scheduler chatbot should use RAG with context sourced from calendar data.
   - System must be explicitly split into frontend and backend.
+  - Both orchestrator and chatbot AI agents should use a Gemini API key.
 - Planning files requested under `assets/plan`.
 
 ## Current Repo Signals (Initial)
@@ -64,3 +65,10 @@
 - Calendar API quotas and token expiration handling.
 - Duplicate event creation during retries.
 - Hallucinated chatbot suggestions without strong retrieval grounding.
+
+## Implementation Findings: Folder Isolation Pass
+- Added `backend/` package and moved scheduler/domain system into `backend/pawpal_system.py`.
+- Added root compatibility module `pawpal_system.py` that re-exports backend symbols to avoid breaking existing tests/imports.
+- Added `frontend/` package and moved CLI/presentation flow into `frontend/cli.py`.
+- Simplified `main.py` into a thin entrypoint that runs frontend CLI (`run_cli_demo`).
+- Verified the CLI entrypoint still runs successfully with `python main.py`.
