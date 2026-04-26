@@ -158,3 +158,42 @@ Implement FastAPI REST API surface for Streamlit ↔ backend communication.
 - Phase 5: RAG pipeline design (fetch-and-inject vs ChromaDB, indexing cadence, prompt strategy).
 - Phase 6: Milestone roadmap with test gates.
 - Phase 7: Risk register + mitigations.
+
+## Session: 2026-04-25 (Phase 5 — RAG Pipeline)
+
+### Objective
+Design and implement the RAG pipeline for the scheduler chatbot using dynamic time window (Option A).
+
+### Decisions Made
+- Strategy: fetch-and-inject (no persistent vector store) — single-user + Gemini 1M context window makes this sufficient.
+- Time window: dynamic — parse question for temporal expressions via `dateparser.search_dates` before fetching context.
+- "3 months from now" type queries resolved by expanding the fetch window to that target date.
+- Relevance ranking: token overlap for >20 chunks; inject all for ≤20.
+- Gemini model: `gemini-2.0-flash`, temperature 0.3.
+- Calendar/freebusy context: stubbed (returns `[]`) until Phase 6 wires OAuth.
+
+### Actions Completed
+1. Created `backend/rag/__init__.py`.
+2. Created `backend/rag/temporal_parser.py` — `extract_time_range(question, tz)` using `dateparser.search_dates`.
+3. Created `backend/rag/context_builder.py` — `build_context(question, tz)` → `list[ContextChunk]`; task chunks live, calendar/freebusy stubbed.
+4. Created `backend/rag/chat_agent.py` — `ask(question, tz)` → Gemini prompt with injected context.
+5. Wired `backend/api/routes/chat.py` — removed stub, calls `ask()`.
+6. Added `google-generativeai>=0.8`, `dateparser>=1.2`, `pytz>=2024.1` to `requirements.txt` and installed.
+7. Smoke-tested: default window, "3 months from now" (Jul 24→Aug 1), "next Monday", empty store — all pass.
+8. Marked Phase 5 complete in `task_plan.md`.
+
+### Artifacts Created/Modified
+- `backend/rag/__init__.py` (new)
+- `backend/rag/temporal_parser.py` (new)
+- `backend/rag/context_builder.py` (new)
+- `backend/rag/chat_agent.py` (new)
+- `backend/api/routes/chat.py` (wired)
+- `requirements.txt` (3 deps added)
+
+### Current Status
+- Phases 1–5 complete.
+- Phases 6–7 pending.
+
+### Next Immediate Steps
+- Phase 6: Milestone roadmap with iterative implementation plan and test gates.
+- Phase 7: Risk register + mitigations.

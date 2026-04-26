@@ -1,11 +1,59 @@
 flowchart TD
-    Start((Start))
-    Fetch["Fetch Calendar Context"]
-    Inject["Build Grounded Prompt"]
-    Gemini["Gemini LLM"]
-    End((End))
+    User(["User"])
+    Route["POST /chat\nchat route"]
+    Agent["chat_agent.ask()\nquestion · user_timezone"]
 
-    Start -->|"user question"| Fetch
-    Fetch -->|"upcoming events + freebusy"| Inject
-    Inject --> Gemini
-    Gemini -->|"grounded answer"| End
+    User -->|"question + timezone"| Route
+    Route --> Agent
+
+    subgraph TW["Time Window Resolution  (temporal_parser.py)"]
+        TP["extract_time_range(question, tz)"]
+        DS{"temporal expression\nin question?"}
+        EW["expand window\naround target date\ne.g. 3 months from now → Jul 24–Aug 1"]
+        DW["default window\nnow → now + 7 days"]
+        WIN[/"(start, end)"/]
+
+        TP --> DS
+        DS -->|"yes"| EW
+        DS -->|"no"| DW
+        EW --> WIN
+        DW --> WIN
+    end
+
+    subgraph CB["Context Builder  (context_builder.py)"]
+        T1["task chunks\nconfirmed / synced TaskObjects in window"]
+        T2["calendar chunks\n⚠ Phase 6 — Google Calendar API stub"]
+        T3["freebusy chunks\n⚠ Phase 6 — freebusy query stub"]
+        MERGE["merge all chunks"]
+        RANK{"> 20 chunks?"}
+        TOP["rank by token overlap\nkeep top 20"]
+        ALL["inject all"]
+        CTX[/"list[ContextChunk]\ntext · source · source_id"/]
+
+        T1 --> MERGE
+        T2 --> MERGE
+        T3 --> MERGE
+        MERGE --> RANK
+        RANK -->|"yes"| TOP
+        RANK -->|"no"| ALL
+        TOP --> CTX
+        ALL --> CTX
+    end
+
+    subgraph GEN["Grounded Generation  (chat_agent.py)"]
+        PROMPT["assemble prompt\nSystem + Today + Context + Question"]
+        GEMINI["Gemini 2.0 Flash\ntemperature = 0.3"]
+        OUT[/"answer · context_used"/]
+
+        PROMPT --> GEMINI
+        GEMINI --> OUT
+    end
+
+    Agent --> TP
+    WIN --> T1
+    WIN --> T2
+    WIN --> T3
+    CTX --> PROMPT
+    Agent -->|"today_str"| PROMPT
+    OUT --> Route
+    Route -->|"ChatResponse"| User

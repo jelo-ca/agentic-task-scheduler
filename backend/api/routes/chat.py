@@ -3,14 +3,12 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from backend.api import schemas
+from backend.rag.chat_agent import ask
 
 router = APIRouter()
 
 
 @router.post("", response_model=schemas.ChatResponse)
 def chat(body: schemas.ChatRequest):
-    # TODO: wire RAG Chat Agent (Phase 5)
-    return schemas.ChatResponse(
-        answer="RAG pipeline not yet implemented.",
-        context_used=[],
-    )
+    answer, context_used = ask(body.question, body.user_timezone)
+    return schemas.ChatResponse(answer=answer, context_used=context_used)

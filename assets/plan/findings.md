@@ -328,6 +328,86 @@ Only two fields are strictly required:
 - Max 5 reminder overrides per event.
 - `updated` timestamp does NOT change when reminders change — don't rely on it as a sync signal for reminder edits.
 
+---
+
+## Phase 5: RAG Pipeline — Fetch-and-Inject (Dynamic Window)
+
+### Strategy
+No persistent vector store. Single-user + local + Gemini 1M token context window = fetch-and-inject is sufficient.
+
+### Dynamic Time Window (Option A)
+Before fetching context, parse the question for temporal expressions via `dateparser.search.search_dates`.
+- Single date found → window: `[date - 1 day, date + 7 days]`
+- Date range found → window: `[earliest - 1 day, latest + 1 day]`
+- No temporal expression → window: `[now, now + 7 days]` (default)
+
+This means "3 months from now" or "next Tuesday" or "May to June" all resolve to the correct fetch window automatically.
+
+### Context Sources
+| Source | Phase 5 | Phase 6 |
+| --- | --- | --- |
+| TaskObject store (confirmed/synced) | live | live |
+| Google Calendar events | stubbed → `[]` | wired |
+| Free/busy windows | stubbed → `[]` | wired |
+
+### ContextChunk Schema
+```python
+@dataclass
+class ContextChunk:
+    text: str        # serialized plain text
+    source: str      # "task" | "calendar" | "freebusy"
+    source_id: str   # task UUID or calendar event ID
+```
+
+### Serialization Format
+```
+[TASK] Doctor appointment | Mon Apr 27 2026 10:00 AM PDT–11:00 AM | priority: high | status: confirmed
+[TASK] Team standup | Tue Apr 28 2026 09:00 AM PDT–09:30 AM | priority: medium | status: synced | recurs: RRULE:FREQ=WEEKLY
+```
+
+### Relevance Ranking
+- ≤20 chunks → inject all
+- >20 chunks → score by token overlap with question (no embeddings), keep top 20
+
+### Gemini Prompt Structure
+```
+System + grounding instruction
+Today: {date} ({timezone})
+
+=== SCHEDULE CONTEXT ===
+{chunks joined by \n}
+
+=== QUESTION ===
+{user_question}
+```
+
+### Gemini Config
+- Model: `gemini-2.0-flash`
+- Temperature: 0.3
+- API key: `GEMINI_API_KEY` env var
+
+### Module Layout
+```
+backend/rag/
+  __init__.py
+  temporal_parser.py   — extract_time_range(question, tz) → (start, end)
+  context_builder.py   — build_context(...) → list[ContextChunk]
+  chat_agent.py        — ask(question, tz) → (answer, context_used)
+```
+
+### New Dependencies
+- `google-generativeai>=0.8`
+- `dateparser>=1.2`
+- `pytz>=2024.1`
+
+### Smoke Test Results (2026-04-25)
+- `"what is on my schedule?"` → default window ✓
+- `"what do I have 3 months from now?"` → Jul 24 → Aug 1 window ✓
+- `"am I free next Monday?"` → Apr 26 → May 4 window ✓
+- `build_context` on empty store → 0 chunks ✓
+
+---
+
 ### Fields to Drop from TaskObject (redundant with Calendar)
 
 - No fields need to be dropped — Calendar `created`/`updated` supplement ours but we keep our own for pre-sync state tracking.
