@@ -136,6 +136,16 @@ def _inject_theme() -> None:
     .element-container:has(.task-card-actionable) + div[data-testid="stHorizontalBlock"] [data-testid="column"]:last-child .stButton > button {
         border-bottom-right-radius: 8px !important;
     }
+
+    /* Chat popup: right aligned trigger + fixed-width popup panel */
+    .chat-popover-anchor [data-testid="stPopover"] {
+        display: flex !important;
+        justify-content: flex-end !important;
+    }
+    [data-testid="stPopoverContent"] {
+        width: 440px !important;
+        max-width: 440px !important;
+    }
 </style>
         """,
         unsafe_allow_html=True,
@@ -313,18 +323,42 @@ def _render_schedule_tab(tasks: list[dict[str, Any]]) -> None:
 
 
 def _render_chat_tab(default_timezone: str) -> None:
-    st.subheader("Scheduler assistant")
-    st.caption("Ask questions grounded in your schedule.")
     if "chat_messages" not in st.session_state:
         st.session_state.chat_messages = []
-    for message in st.session_state.chat_messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-    question = st.chat_input("Ask: What should I prioritize tomorrow?")
-    if not question:
-        return
-    st.session_state.chat_messages.append({"role": "user", "content": question})
-    with st.chat_message("assistant"):
+
+    st.markdown('<div class="chat-popover-anchor">', unsafe_allow_html=True)
+    with st.popover("💬 Open Assistant", use_container_width=False):
+        st.subheader("Scheduler assistant")
+        st.caption("Ask questions grounded in your schedule.")
+
+        # Fixed-height chat window so the popup stays compact and scrollable.
+        chat_window = st.container(height=360, border=True)
+        with chat_window:
+            if not st.session_state.chat_messages:
+                st.caption("No messages yet. Ask your first scheduling question.")
+            for message in st.session_state.chat_messages:
+                with st.chat_message(message["role"]):
+                    st.markdown(message["content"])
+
+        with st.form("chat_popup_form", clear_on_submit=True):
+            input_col, send_col = st.columns([0.84, 0.16], vertical_alignment="bottom")
+            with input_col:
+                question = st.text_input(
+                    "Ask the assistant",
+                    key="chat_popup_input",
+                    placeholder="What should I prioritize tomorrow?",
+                    label_visibility="collapsed",
+                )
+            with send_col:
+                send = st.form_submit_button("↑", use_container_width=True)
+
+        if not send:
+            return
+        if not question.strip():
+            st.warning("Please enter a question.")
+            return
+
+        st.session_state.chat_messages.append({"role": "user", "content": question})
         with st.spinner("Thinking..."):
             ok, payload = _api_request(
                 "POST",
@@ -333,12 +367,12 @@ def _render_chat_tab(default_timezone: str) -> None:
             )
         if ok:
             answer = payload.get("answer", "No answer returned.")
-            st.markdown(answer)
             st.session_state.chat_messages.append({"role": "assistant", "content": answer})
         else:
             error = f"Chat failed: {payload}"
-            st.error(error)
             st.session_state.chat_messages.append({"role": "assistant", "content": error})
+        st.rerun()
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def main() -> None:
@@ -368,8 +402,12 @@ def main() -> None:
     c3.metric("Confirmed", counts.get("confirmed", 0))
     c4.metric("Synced", counts.get("synced", 0))
 
-    tab_add, tab_tasks, tab_schedule, tab_chat = st.tabs(
-        ["➕ Add Task", "📋 My Tasks", "📅 Daily Schedule", "💬 Assistant"]
+    _, chat_col = st.columns([0.78, 0.22], vertical_alignment="top")
+    with chat_col:
+        _render_chat_tab(default_timezone)
+
+    tab_add, tab_tasks, tab_schedule = st.tabs(
+        ["➕ Add Task", "📋 My Tasks", "📅 Daily Schedule"]
     )
     with tab_add:
         _render_add_task_tab(default_timezone)
@@ -377,8 +415,6 @@ def main() -> None:
         _render_tasks_tab(tasks)
     with tab_schedule:
         _render_schedule_tab(tasks)
-    with tab_chat:
-        _render_chat_tab(default_timezone)
 
 
 if __name__ == "__main__":
