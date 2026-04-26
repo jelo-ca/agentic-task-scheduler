@@ -11,6 +11,7 @@ from backend.models import TaskObject, TaskStatus
 
 router = APIRouter()
 logger = get_component_logger("api.routes.tasks")
+AUTO_CONFIRM_CONFIDENCE_THRESHOLD = 0.80
 
 
 def _to_response(task: TaskObject) -> schemas.TaskResponse:
@@ -41,6 +42,12 @@ def create_task(body: schemas.CreateTaskRequest):
         raw_text=body.raw_text,
         user_timezone=body.user_timezone,
     )
+
+    if (task.confidence or 0.0) >= AUTO_CONFIRM_CONFIDENCE_THRESHOLD:
+        task.status = TaskStatus.CONFIRMED
+        pipeline_status = TaskStatus.CONFIRMED.value
+        clarification_prompts = []
+
     store.save(task)
     return schemas.OrchestratorResponse(
         task=_to_response(task),

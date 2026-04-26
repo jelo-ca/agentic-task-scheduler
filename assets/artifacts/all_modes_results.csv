@@ -1,0 +1,25 @@
+mode,id,tier,title,priority_hint,duration_hint,time_expressions,total,max,pass,json_valid,has_title,has_time,priority_ok,duration_ok
+baseline,hard_01,hard,Monthly all-hands,,,at 2pm,4,5,False,1,1,1,0,1
+fewshot,hard_01,hard,Monthly all-hands,medium,,last Monday of every month at 2pm,5,5,True,1,1,1,1,1
+baseline,hard_02,hard,Prep slides for the board meeting,high,,COB Thursday,5,5,True,1,1,1,1,1
+fewshot,hard_02,hard,Prep slides for board meeting,high,,COB Thursday,5,5,True,1,1,1,1,1
+baseline,hard_03,hard,1:1 with Alex,,,at 4pm,3,5,False,1,1,1,0,0
+fewshot,hard_03,hard,1:1 with Alex,medium,30 minutes,every other Tuesday at 4pm,5,5,True,1,1,1,1,1
+baseline,hard_04,hard,Catch up with the product team,low,,sometime next week,5,5,True,1,1,1,1,1
+fewshot,hard_04,hard,Catch up with the product team,low,,sometime next week,5,5,True,1,1,1,1,1
+baseline,medium_01,medium,Submit the budget proposal,high,,EOD today,5,5,True,1,1,1,1,1
+fewshot,medium_01,medium,Submit budget proposal,high,,EOD today,5,5,True,1,1,1,1,1
+baseline,medium_02,medium,standup,,,10am,3,5,False,1,1,1,0,0
+fewshot,medium_02,medium,Standup with eng team,medium,15 minutes,at 10am,5,5,True,1,1,1,1,1
+baseline,medium_03,medium,Coffee chat with the new hire,,,next Wednesday around 2pm,3,5,False,1,1,1,0,0
+fewshot,medium_03,medium,Coffee chat with the new hire,low,30 minutes,next Wednesday around 2pm,5,5,True,1,1,1,1,1
+baseline,medium_04,medium,Review PR from Jordan,high,,ASAP,5,5,True,1,1,1,1,1
+fewshot,medium_04,medium,Review PR from Jordan,high,,ASAP,5,5,True,1,1,1,1,1
+baseline,simple_01,simple,Team meeting,,30 minutes,Friday | 3pm,4,5,False,1,1,1,0,1
+fewshot,simple_01,simple,Team meeting,medium,30 minutes,on Friday at 3pm,5,5,True,1,1,1,1,1
+baseline,simple_02,simple,Dentist appointment,,one hour,next Tuesday at 10am,4,5,False,1,1,1,0,1
+fewshot,simple_02,simple,Dentist appointment,medium,one hour,next Tuesday at 10am,5,5,True,1,1,1,1,1
+baseline,simple_03,simple,Lunch with the team,,1 hour,tomorrow at noon,4,5,False,1,1,1,0,1
+fewshot,simple_03,simple,Lunch with the team,low,1 hour,tomorrow at noon,5,5,True,1,1,1,1,1
+baseline,simple_04,simple,Send status update,,,at 9am,4,5,False,1,1,1,0,1
+fewshot,simple_04,simple,Weekly status update,medium,,every Friday at 9am,5,5,True,1,1,1,1,1

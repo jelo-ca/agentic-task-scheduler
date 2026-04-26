@@ -16,6 +16,20 @@ STATUS_EMOJI = {"draft": "⏳", "confirmed": "🟡", "synced": "✅", "error": "
 PRIORITY_EMOJI = {"low": "🟢", "medium": "🟡", "high": "🔴"}
 
 
+def _format_confidence(value: Any) -> str | None:
+    if value is None:
+        return None
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        return None
+    if numeric < 0:
+        numeric = 0.0
+    if numeric > 1:
+        numeric = 1.0
+    return f"{numeric * 100:.0f}%"
+
+
 def _inject_theme() -> None:
     st.markdown(
         """
@@ -275,6 +289,10 @@ def _render_task_card(task: dict[str, Any], key_prefix: str = "tasks") -> None:
 
     if task.get("description"):
         st.caption(task["description"])
+    if st.session_state.get("show_dev_confidence", False):
+        confidence_display = _format_confidence(task.get("confidence"))
+        if confidence_display:
+            st.caption(f"Dev: confidence {confidence_display}")
     if task.get("clarification_prompts"):
         st.warning("Clarification needed: " + "; ".join(task["clarification_prompts"]))
 
@@ -435,6 +453,10 @@ def _render_chat_tab(default_timezone: str) -> None:
             for message in st.session_state.chat_messages:
                 with st.chat_message(message["role"]):
                     st.markdown(message["content"])
+                    if st.session_state.get("show_dev_confidence", False):
+                        confidence_display = _format_confidence(message.get("confidence"))
+                        if confidence_display:
+                            st.caption(f"Dev: confidence {confidence_display}")
 
         with st.form("chat_popup_form", clear_on_submit=True):
             input_col, send_col = st.columns([0.84, 0.16], vertical_alignment="bottom")
@@ -463,7 +485,13 @@ def _render_chat_tab(default_timezone: str) -> None:
             )
         if ok:
             answer = payload.get("answer", "No answer returned.")
-            st.session_state.chat_messages.append({"role": "assistant", "content": answer})
+            st.session_state.chat_messages.append(
+                {
+                    "role": "assistant",
+                    "content": answer,
+                    "confidence": payload.get("confidence"),
+                }
+            )
         else:
             error = f"Chat failed: {payload}"
             st.session_state.chat_messages.append({"role": "assistant", "content": error})
@@ -479,6 +507,13 @@ def main() -> None:
         st.subheader("Workspace")
         st.session_state.api_base = st.text_input("Backend API URL", value=DEFAULT_API_BASE)
         default_timezone = st.text_input("Default timezone", value=DEFAULT_TIMEZONE)
+        st.divider()
+        st.subheader("Developer")
+        st.session_state.show_dev_confidence = st.toggle(
+            "Show confidence ratings",
+            value=st.session_state.get("show_dev_confidence", False),
+            help="Display confidence percentages for agent-generated responses when available.",
+        )
         st.divider()
         st.caption("Start backend:")
         st.code("uvicorn backend.api.app:app --reload")
