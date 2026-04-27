@@ -58,6 +58,53 @@ def _first_weekday_on_or_after(d: date, weekday: int) -> date:
     return d + timedelta(days=delta)
 
 
+def _has_explicit_clock_in_text(text: str) -> bool:
+    """True if the user named a wall-clock time.
+
+    Date-only phrases must not yield a concrete start time — they go to
+    clarification instead of defaulting to noon or *now*'s clock.
+    """
+    low = text.strip().lower()
+    if not low:
+        return False
+    if re.search(r"\bnoon\b", low):
+        return True
+    if re.search(r"\bmidnight\b", low):
+        return True
+    if re.search(r"\b\d{1,2}(:\d{2})?\s*(am|pm)\b", low):
+        return True
+    if re.search(r"\b\d{1,2}:\d{2}\b", low):
+        return True
+    if re.search(r"\b(?:at|@)\s*\d", low):
+        return True
+    return False
+
+
+def _is_week_only_expression(text: str) -> bool:
+    """True for vague week-level phrases like 'next week' without a day/date."""
+    low = text.strip().lower()
+    if not low:
+        return False
+    has_week_phrase = bool(re.search(r"\b(next|this)\s+week\b", low))
+    if not has_week_phrase:
+        return False
+    has_weekday = bool(re.search(rf"\b{_WEEKDAY_NAME_RE}\b", low))
+    has_numeric_date = bool(
+        re.search(
+            r"\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b",
+            low,
+        )
+    )
+    has_month_name = bool(
+        re.search(
+            r"\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|"
+            r"august|aug|september|sep|sept|october|oct|november|nov|december|dec)\b",
+            low,
+        )
+    )
+    return not (has_weekday or has_numeric_date or has_month_name)
+
+
 def _parse_clock_on_date(expr: str, day: date, tz: pytz.BaseTzInfo) -> datetime:
     """Attach a wall time from *expr* to *day* in *tz* (default noon if no clock found)."""
     low = expr.lower()
@@ -90,6 +137,18 @@ def _parse_clock_on_date(expr: str, day: date, tz: pytz.BaseTzInfo) -> datetime:
                 elif 1 <= h <= 7:
                     h += 12
             hour = h
+        else:
+            m2 = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", low)
+            if m2:
+                matched_clock = True
+                h = int(m2.group(1))
+                minute = int(m2.group(2) or 0)
+                mer = (m2.group(3) or "").lower()
+                if mer == "pm" and h != 12:
+                    h += 12
+                elif mer == "am" and h == 12:
+                    h = 0
+                hour = h
 
     if not matched_clock:
         hour, minute = 12, 0
@@ -107,8 +166,12 @@ def _resolve_next_weekday_language(expr: str, tz: pytz.BaseTzInfo) -> datetime |
     today = datetime.now(tz).date()
 
     m_next_week = re.search(rf"\bnext\s+week\s+{_WEEKDAY_NAME_RE}\b", low)
-    if m_next_week:
-        wd = _WEEKDAY_WORD_TO_INDEX[m_next_week.group(1)]
+    m_weekday_next_week = re.search(rf"\b{_WEEKDAY_NAME_RE}\s+next\s+week\b", low)
+    if m_next_week or m_weekday_next_week:
+        if not _has_explicit_clock_in_text(expr):
+            return None
+        weekday_match = m_next_week or m_weekday_next_week
+        wd = _WEEKDAY_WORD_TO_INDEX[weekday_match.group(1)]
         first = _first_weekday_on_or_after(today, wd)
         target_day = first + timedelta(days=7)
         dt = _parse_clock_on_date(expr, target_day, tz)
@@ -121,6 +184,8 @@ def _resolve_next_weekday_language(expr: str, tz: pytz.BaseTzInfo) -> datetime |
 
     m_next = re.search(rf"\bnext\s+{_WEEKDAY_NAME_RE}\b", low)
     if m_next:
+        if not _has_explicit_clock_in_text(expr):
+            return None
         wd = _WEEKDAY_WORD_TO_INDEX[m_next.group(1)]
         first = _first_weekday_on_or_after(today, wd)
         if first == today:
@@ -135,6 +200,8 @@ def _resolve_next_weekday_language(expr: str, tz: pytz.BaseTzInfo) -> datetime |
 
     m_this = re.search(rf"\bthis\s+{_WEEKDAY_NAME_RE}\b", low)
     if m_this:
+        if not _has_explicit_clock_in_text(expr):
+            return None
         wd = _WEEKDAY_WORD_TO_INDEX[m_this.group(1)]
         target_day = _first_weekday_on_or_after(today, wd)
         dt = _parse_clock_on_date(expr, target_day, tz)
@@ -149,6 +216,9 @@ def _resolve_next_weekday_language(expr: str, tz: pytz.BaseTzInfo) -> datetime |
 
 
 def _resolve_datetime(expr: str, tz: pytz.BaseTzInfo) -> datetime | None:
+    if _is_week_only_expression(expr):
+        return None
+
     parsed = _resolve_next_weekday_language(expr, tz)
     if parsed is not None:
         return parsed
@@ -161,21 +231,12 @@ def _resolve_datetime(expr: str, tz: pytz.BaseTzInfo) -> datetime | None:
         "TO_TIMEZONE": str(tz),
         "RELATIVE_BASE": now.replace(tzinfo=None),
     }
-    return dateparser.parse(expr.strip(), settings=settings)
-
-
-def _looks_like_time_only(text: str) -> bool:
-    """Heuristic for fragments like '8pm', '14:30', 'noon', 'midnight'."""
-    t = text.strip().lower()
-    if not t:
-        return False
-    if t in {"noon", "midnight"}:
-        return True
-    if re.search(r"\b\d{1,2}(:\d{2})?\s*(am|pm)\b", t):
-        return True
-    if re.search(r"\b\d{1,2}:\d{2}\b", t):
-        return True
-    return False
+    dt = dateparser.parse(expr.strip(), settings=settings)
+    if dt is None:
+        return None
+    if not _has_explicit_clock_in_text(expr):
+        return None
+    return dt
 
 
 def _split_time_range(expr: str) -> tuple[str, str] | None:
@@ -207,6 +268,15 @@ def _resolve_range(expr: str, tz: pytz.BaseTzInfo) -> tuple[datetime | None, dat
 
     left, right = split
     start_at = _resolve_datetime(left, tz)
+    if (
+        start_at is None
+        and right
+        and _has_explicit_clock_in_text(right)
+        and not _has_explicit_clock_in_text(left)
+    ):
+        merged = f"{left} {right}".strip()
+        if merged != left:
+            start_at = _resolve_datetime(merged, tz)
     if start_at is None:
         return None, None
 
@@ -260,10 +330,14 @@ def _clarifications(parsed: dict, task: TaskObject) -> List[str]:
     if not parsed.get("time_expressions"):
         prompts.append("When should this event happen?")
     if task.start_at is None and parsed.get("time_expressions"):
-        prompts.append(
-            "I couldn't resolve the time automatically — "
-            "please specify a date and time."
-        )
+        combined_expr = " ".join(str(expr) for expr in (parsed.get("time_expressions") or []))
+        if _is_week_only_expression(combined_expr):
+            prompts.append("Which day next week should this happen?")
+        if not _has_explicit_clock_in_text(combined_expr):
+            prompts.append(
+                "What time should this be scheduled? "
+                "A date or day was mentioned, but no time of day."
+            )
     return prompts
 
 

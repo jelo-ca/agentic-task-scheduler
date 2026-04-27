@@ -372,9 +372,127 @@ def _render_task_card(task: dict[str, Any], key_prefix: str = "tasks") -> None:
 def _render_add_task_tab(default_timezone: str) -> None:
     if "pending_clarification" not in st.session_state:
         st.session_state.pending_clarification = None
+    if "clarification_page_idx" not in st.session_state:
+        st.session_state.clarification_page_idx = 0
+    if "clarification_task_id" not in st.session_state:
+        st.session_state.clarification_task_id = None
 
     st.subheader("Planner")
-    with st.expander("New Task", expanded=True):
+
+    pending = st.session_state.get("pending_clarification")
+    if pending and pending.get("prompts"):
+        if not pending.get("raw_text") and pending.get("task_id"):
+            ok, task_payload = _api_request("GET", f"/tasks/{pending['task_id']}")
+            if ok and isinstance(task_payload, dict) and task_payload.get("source_text"):
+                st.session_state.pending_clarification = {
+                    **pending,
+                    "raw_text": task_payload["source_text"],
+                }
+                pending = st.session_state.pending_clarification
+
+        pending_task_id = pending.get("task_id")
+        prompts = pending.get("prompts") or []
+        if st.session_state.clarification_task_id != pending_task_id:
+            st.session_state.clarification_task_id = pending_task_id
+            st.session_state.clarification_page_idx = 0
+        page_idx = st.session_state.get("clarification_page_idx", 0)
+        page_idx = max(0, min(page_idx, len(prompts) - 1))
+        st.session_state.clarification_page_idx = page_idx
+
+        plan_col, clarify_col = st.columns([1, 1], gap="medium")
+        with plan_col:
+            st.caption("Your scheduling text")
+            st.text_area(
+                "Scheduling text (read-only)",
+                value=pending.get("raw_text") or "",
+                height=140,
+                disabled=True,
+                label_visibility="collapsed",
+                help="This stays visible while you answer clarifications.",
+            )
+        with clarify_col:
+            st.caption("Clarifications — type your answers in the box below")
+            with st.container(border=True):
+                st.caption(f"Prompt {page_idx + 1} of {len(prompts)}")
+                current_prompt = prompts[page_idx]
+                with st.chat_message("assistant"):
+                    st.markdown(current_prompt)
+                nav_prev_col, nav_mid_col, nav_next_col = st.columns([0.28, 0.44, 0.28])
+                with nav_prev_col:
+                    if st.button(
+                        "←",
+                        key="clarification_prev",
+                        use_container_width=True,
+                        disabled=page_idx == 0,
+                    ):
+                        st.session_state.clarification_page_idx = max(page_idx - 1, 0)
+                        st.rerun()
+                with nav_next_col:
+                    if st.button(
+                        "→",
+                        key="clarification_next",
+                        use_container_width=True,
+                        disabled=page_idx >= len(prompts) - 1,
+                    ):
+                        st.session_state.clarification_page_idx = min(
+                            page_idx + 1, len(prompts) - 1
+                        )
+                        st.rerun()
+                with st.chat_message("user"):
+                    with st.form("clarification_reply_form", clear_on_submit=True):
+                        input_key = f"clarification_reply_box_{pending_task_id}_{page_idx}"
+                        clarification_reply = st.text_area(
+                            "Clarifying answers",
+                            height=120,
+                            key=input_key,
+                            placeholder="Reply to this clarification and press Send.",
+                            label_visibility="collapsed",
+                        )
+                        send_clarification = st.form_submit_button(
+                            "Send clarification",
+                            use_container_width=True,
+                        )
+            st.caption(
+                "Use this thread to refine your task. You can still confirm the draft in **My Tasks**."
+            )
+            if send_clarification:
+                task_id = pending.get("task_id")
+                if not task_id:
+                    st.error("Could not send clarification: missing task id.")
+                elif not clarification_reply.strip():
+                    st.warning("Please enter a clarification response before sending.")
+                else:
+                    ok, payload = _api_request(
+                        "PATCH",
+                        f"/tasks/{task_id}",
+                        json={
+                            "clarification_responses": [
+                                f"{current_prompt}\nAnswer: {clarification_reply.strip()}"
+                            ]
+                        },
+                    )
+                    if ok and isinstance(payload, dict):
+                        prompts_left = payload.get("clarification_prompts") or []
+                        if prompts_left:
+                            st.session_state.pending_clarification = {
+                                "task_id": task_id,
+                                "prompts": prompts_left,
+                                "raw_text": payload.get("source_text") or pending.get("raw_text") or "",
+                            }
+                            st.session_state.clarification_page_idx = 0
+                            st.warning("Clarification saved. More details are still needed.")
+                        else:
+                            st.session_state.pending_clarification = None
+                            st.session_state.clarification_page_idx = 0
+                            st.session_state.clarification_task_id = None
+                            st.success("Clarification sent. Task updated.")
+                        st.rerun()
+                    else:
+                        st.error(f"Clarification failed: {payload}")
+
+        st.divider()
+
+    with st.expander("New Task", expanded=not (pending and pending.get("prompts"))):
         with st.form("create_task_form", clear_on_submit=True):
             raw_text = st.text_area(
                 "What do you want to schedule?",
@@ -397,36 +515,25 @@ def _render_add_task_tab(default_timezone: str) -> None:
                 pipeline_status = payload.get("pipeline_status", "draft")
                 created_task = payload.get("task", {})
                 created_task_id = created_task.get("id")
+                source_saved = (created_task.get("source_text") or "").strip()
 
                 if pipeline_status == "needs_clarification" and clarification_prompts:
                     st.session_state.pending_clarification = {
                         "task_id": created_task_id,
                         "prompts": clarification_prompts,
+                        "raw_text": raw_text.strip() or source_saved,
                     }
-                    st.warning("Task added with clarification prompts. You can still confirm it below.")
+                    st.session_state.clarification_task_id = created_task_id
+                    st.session_state.clarification_page_idx = 0
+                    st.warning("Task added with clarification prompts. Answer them in the chat panel above.")
                 else:
                     st.session_state.pending_clarification = None
+                    st.session_state.clarification_task_id = None
+                    st.session_state.clarification_page_idx = 0
                     st.success(f"Task created ({pipeline_status}).")
                 st.rerun()
             else:
                 st.error(f"Create task failed: {payload}")
-
-    pending = st.session_state.get("pending_clarification")
-    if pending and pending.get("prompts"):
-        st.info("Clarification needed for your latest task:")
-        for i, prompt in enumerate(pending["prompts"], start=1):
-            st.text_input(
-                f"{i}. {prompt}",
-                key=f"clarification_answer_{i}",
-                placeholder="Type your answer (optional for now)",
-            )
-        st.caption(
-            "These prompts are shown to help refine your task. "
-            "Confirm remains available in My Tasks."
-        )
-        if st.button("Dismiss clarification prompts", key="dismiss_clarifications"):
-            st.session_state.pending_clarification = None
-            st.rerun()
 
 
 def _render_tasks_tab(tasks: list[dict[str, Any]]) -> None:

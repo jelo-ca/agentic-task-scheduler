@@ -7,14 +7,19 @@
 
 A multiagent personal scheduler that accepts plain-text input, extracts structured task objects using a Gemini-powered pipeline, and answers scheduling questions via a RAG chatbot grounded in your calendar context.
 
+## Video demo (Loom)
+
+[**VIDEO LINK**](https://www.loom.com/share/f8adc1f300a14fc4b587bdfeeac637c4)
+
 ---
 
 ## Table of Contents
 
 ### CodePath Requirements
 
-- [Original Project Context (Modules 1-3)](#original-project-context-modules-1-3)
+- [Original Project Context](#original-project-context)
 - [Title and Summary](#title-and-summary)
+- [Video demo (Loom)](#video-demo-loom)
 - [Architecture Overview](#architecture-overview)
 - [Setup Instructions](#setup-instructions)
 - [Sample Interactions](#sample-interactions)
@@ -22,7 +27,7 @@ A multiagent personal scheduler that accepts plain-text input, extracts structur
 - [Testing Summary](#testing-summary)
 - [Reflection](#reflection)
 
-### Proejct Details
+### Project Details
 
 - [Overview](#overview)
 - [Architecture](#architecture)
@@ -47,7 +52,7 @@ A multiagent personal scheduler that accepts plain-text input, extracts structur
 
 ---
 
-## Original Project Context (Modules 1-3)
+## Original Project Context
 
 The original project is from Module 2's **PawPal+**. PawPal+ was built to help pet owners capture, organize, and manage pet-care tasks such as feeding, vet visits, medication, and recurring routines. It introduced the core scheduling model (`pawpal_system.py`), conflict-aware task handling, and a friendly interface pattern that this project extends into a general-purpose AI task scheduler.
 

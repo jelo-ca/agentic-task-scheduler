@@ -43,7 +43,10 @@ def create_task(body: schemas.CreateTaskRequest):
         user_timezone=body.user_timezone,
     )
 
-    if (task.confidence or 0.0) >= AUTO_CONFIRM_CONFIDENCE_THRESHOLD:
+    if (
+        pipeline_status == "draft"
+        and (task.confidence or 0.0) >= AUTO_CONFIRM_CONFIDENCE_THRESHOLD
+    ):
         task.status = TaskStatus.CONFIRMED
         pipeline_status = TaskStatus.CONFIRMED.value
         clarification_prompts = []
@@ -80,6 +83,50 @@ def update_task(task_id: str, body: schemas.UpdateTaskRequest):
     task = store.get(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    if body.clarification_responses is not None:
+        responses = [
+            response.strip()
+            for response in body.clarification_responses
+            if isinstance(response, str) and response.strip()
+        ]
+        if not responses:
+            raise HTTPException(
+                status_code=422,
+                detail="clarification_responses must include at least one non-empty response",
+            )
+
+        combined_source_text = (
+            f"{task.source_text.strip()}\n\nClarifications:\n"
+            + "\n".join(
+                f"{index + 1}. {response}" for index, response in enumerate(responses)
+            )
+        ).strip()
+
+        rerun_task, pipeline_status, clarification_prompts = orchestrator.run(
+            raw_text=combined_source_text,
+            user_timezone=task.timezone,
+        )
+        task.source_text = combined_source_text
+        task.title = rerun_task.title
+        task.description = rerun_task.description
+        task.start_at = rerun_task.start_at
+        task.end_at = rerun_task.end_at
+        task.recurrence_rule = rerun_task.recurrence_rule
+        task.priority = rerun_task.priority
+        task.tags = rerun_task.tags
+        task.confidence = rerun_task.confidence
+        task.clarification_prompts = clarification_prompts
+
+        if pipeline_status == "error":
+            task.status = TaskStatus.ERROR
+        elif (
+            pipeline_status == "draft"
+            and (task.confidence or 0.0) >= AUTO_CONFIRM_CONFIDENCE_THRESHOLD
+        ):
+            task.status = TaskStatus.CONFIRMED
+        else:
+            task.status = TaskStatus.DRAFT
+
     if body.title is not None:
         task.title = body.title
     if body.description is not None:
